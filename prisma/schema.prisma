@@ -161,6 +161,7 @@ model Order {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   returnedAt      DateTime?
+  deliveredAt     DateTime?     // set once on DELIVERED; revenue is bucketed by this
   followUpAt      DateTime?     // NEW: scheduled callback time
 
   customerName    String
@@ -187,7 +188,8 @@ model Order {
 
   remittanceId    String?
   remittance      Remittance?   @relation(fields: [remittanceId], references: [id])
-  stockMoveemnts  StockMovement[]
+  stockMovements  StockMovement[]
+  refundTransaction BankTransaction? @relation(name: "OrderRefund")
 
   // NEW: link to marketing campaign for attribution
   marketingCampaignId String?
@@ -201,6 +203,7 @@ model Order {
   @@index([paymentStatus])
   @@index([followUpAt])
   @@index([createdAt])
+  @@index([deliveredAt])
   @@index([analyticsSessionId])
 }
 
@@ -293,6 +296,9 @@ model BankTransaction {
   remittance   Remittance?             @relation(name: "RemittanceBankTransactions", fields: [remittanceId], references: [id])
   expenseId    String?                 @unique
   expense      Expense?                @relation(name: "ExpenseBankTransaction", fields: [expenseId], references: [id])
+  // Refund to the customer for a delivered order that was returned (one per order)
+  orderId      String?                 @unique
+  order        Order?                  @relation(name: "OrderRefund", fields: [orderId], references: [id])
   founderLoan  FounderLoanTransaction?
   note         String?
 }

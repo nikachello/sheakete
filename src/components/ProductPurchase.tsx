@@ -29,6 +29,13 @@ const ProductPurchase = ({
   const submissionId = useRef<string | null>(null);
   const submitting = useRef(false);
 
+  // The submissionId makes retries of the SAME submission idempotent. Once the
+  // customer changes their details it is a new submission and needs a new id;
+  // otherwise the server rejects it as a mismatch with the first attempt.
+  const startNewSubmission = () => {
+    if (!submitting.current) submissionId.current = null;
+  };
+
   const currentOption = comboOptions?.find(
     (option) => option._key === selectedOptionKey
   );
@@ -61,7 +68,7 @@ const ProductPurchase = ({
         setName("");
         setPhone("");
       } else {
-        alert("ვერ გაიგზავნა. სცადეთ მოგვიანებით.");
+        alert(res.error || "ვერ გაიგზავნა. სცადეთ მოგვიანებით.");
       }
     } catch (err) {
       alert("დაფიქსირდა შეცდომა.");
@@ -94,7 +101,7 @@ const ProductPurchase = ({
     <div className="flex flex-col gap-4 w-full">
       {comboOptions.length > 0 && <ProductOptions
         selectedOption={selectedOptionKey}
-        setOption={setSelectedOptionKey}
+        setOption={(key) => { startNewSubmission(); setSelectedOptionKey(key); }}
         options={comboOptions}
         unit={unit}
       />}
@@ -118,7 +125,7 @@ const ProductPurchase = ({
               type="text"
               placeholder="სახელი და გვარი"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => { startNewSubmission(); setName(e.target.value); }}
               required
               className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-[#8B5E3C]"
             />
@@ -126,7 +133,7 @@ const ProductPurchase = ({
               type="tel"
               placeholder="ტელეფონის ნომერი"
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(e) => { startNewSubmission(); setPhone(e.target.value); }}
               required
               className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-[#8B5E3C]"
             />

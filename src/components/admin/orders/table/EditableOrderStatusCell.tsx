@@ -41,8 +41,12 @@ export function EditableOrderStatusCell({
         defaultValue={value}
         autoFocus
         onChange={async (e) => {
-          await updateOrderStatus(orderId, e.target.value as OrderStatus);
+          const res = await updateOrderStatus(
+            orderId,
+            e.target.value as OrderStatus
+          );
           setEditing(false);
+          if (!res.success) alert(res.error ?? "სტატუსი ვერ განახლდა");
         }}
         onBlur={() => setEditing(false)}
         className="px-2 py-1 text-xs sm:text-sm border rounded focus:outline-none focus:ring-1 focus:ring-slate-400"

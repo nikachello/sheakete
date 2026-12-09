@@ -210,7 +210,7 @@ export const orderColumnsEnhanced = [
   }),
 
   columnHelper.accessor("productCost", {
-    header: "პროდუქტის ღირებულება",
+    header: "პროდუქტის ღირებულება (ერთეული)",
     cell: (info) => (
       <span className="text-sm text-gray-900">
         {info.getValue().toFixed(2)} ₾

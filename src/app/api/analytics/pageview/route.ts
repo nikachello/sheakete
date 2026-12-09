@@ -1,5 +1,5 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { ADMIN_COOKIE, verifyAdminSessionToken } from "@/lib/admin-session";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { TRACKING_PREFERENCE_COOKIE } from "@/lib/meta/shared";
@@ -18,9 +18,7 @@ export async function POST(request: NextRequest) {
   const origin = new URL(request.url).origin;
   if (request.headers.get("origin") !== origin) return new Response(null, { status: 403 });
   if (request.cookies.get(TRACKING_PREFERENCE_COOKIE)?.value === "denied" || knownBot(request.headers.get("user-agent") || "")) return new Response(null, { status: 204 });
-  const expected = Buffer.from(process.env.ADMIN_PASSWORD || "");
-  const provided = Buffer.from(request.cookies.get("admin_access")?.value || "");
-  if (expected.length && provided.length === expected.length && timingSafeEqual(provided, expected)) return new Response(null, { status: 204 });
+  if (verifyAdminSessionToken(request.cookies.get(ADMIN_COOKIE)?.value)) return new Response(null, { status: 204 });
   const key = analyticsSigningKey();
   if (!key) return NextResponse.json({ error: "Analytics is not configured" }, { status: 503 });
   if (Number(request.headers.get("content-length") || 0) > 4096) return new Response(null, { status: 413 });

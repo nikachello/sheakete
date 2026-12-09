@@ -25,8 +25,24 @@ interface ProductOffer {
 
 export async function createLead(rawData: unknown) {
   try {
-    const input = createLeadSchema.parse(rawData);
-    const phone = normalizePhone(input.phone);
+    const parsed = createLeadSchema.safeParse(rawData);
+    if (!parsed.success) {
+      const field = parsed.error.issues[0]?.path[0];
+      return {
+        success: false as const,
+        error: field === "name"
+          ? "გთხოვთ მიუთითოთ სახელი და გვარი."
+          : field === "phone"
+            ? "გთხოვთ მიუთითოთ სწორი ტელეფონის ნომერი (მაგ. 5XX XX XX XX)."
+            : "შეკვეთა ვერ შეინახა. სცადეთ ხელახლა.",
+      };
+    }
+    const input = parsed.data;
+    let phone: string;
+    try { phone = normalizePhone(input.phone); }
+    catch {
+      return { success: false as const, error: "გთხოვთ მიუთითოთ სწორი ქართული ტელეფონის ნომერი (მაგ. 5XX XX XX XX)." };
+    }
     const product = await client.withConfig({ useCdn: false }).fetch<ProductOffer | null>(
       `*[_type == "product" && _id == $id && !(_id in path("drafts.**")) && defined(slug.current)][0]{_id,title,"slug":slug.current,price,unit,combos[]{_key,quantity,totalPrice}}`,
       { id: input.productId }, { cache: "no-store" },

@@ -1,14 +1,25 @@
 import { prisma } from "@/lib/prisma";
 import { Expense, ExpenseType, Prisma } from "@prisma-client";
 
+// Expenses are booked to an accounting month (month 1-12 + year), not to the
+// date they were typed in. Every month touched by [start, end] is included.
+function monthsInRange(startDate: Date, endDate: Date) {
+  const months: { month: number; year: number }[] = [];
+  const cursor = new Date(startDate.getFullYear(), startDate.getMonth(), 1);
+  while (cursor <= endDate) {
+    months.push({ month: cursor.getMonth() + 1, year: cursor.getFullYear() });
+    cursor.setMonth(cursor.getMonth() + 1);
+  }
+  return months;
+}
+
 export class ExpenseRepository {
   async findInPeriod(startDate: Date, endDate: Date): Promise<Expense[]> {
+    const months = monthsInRange(startDate, endDate);
+    if (!months.length) return [];
     return prisma.expense.findMany({
       where: {
-        createdAt: {
-          gte: startDate,
-          lte: endDate,
-        },
+        OR: months,
         isVirtual: {
           not: true,
         },
@@ -45,10 +56,7 @@ export class ExpenseRepository {
         isVirtual: {
           not: true,
         },
-        createdAt: {
-          gte: startDate,
-          lte: endDate,
-        },
+        OR: monthsInRange(startDate, endDate),
       },
       _sum: {
         amount: true,

@@ -1,11 +1,10 @@
-import { timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import { ADMIN_COOKIE, verifyAdminSessionToken } from "@/lib/admin-session";
+
+export async function isAdmin(): Promise<boolean> {
+  return verifyAdminSessionToken((await cookies()).get(ADMIN_COOKIE)?.value);
+}
 
 export async function requireAdmin() {
-  const password = process.env.ADMIN_PASSWORD;
-  const provided = Buffer.from((await cookies()).get("admin_access")?.value ?? "");
-  const expected = Buffer.from(password ?? "");
-  if (!password || provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
-    throw new Error("Unauthorized");
-  }
+  if (!(await isAdmin())) throw new Error("Unauthorized");
 }

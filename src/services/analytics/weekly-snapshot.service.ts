@@ -7,6 +7,7 @@ import {
   endOfDay,
 } from "date-fns";
 import { OrderStatus } from "@prisma-client";
+import { orderGrossRevenue, orderProductCost } from "@/lib/order-financials";
 
 export interface WeeklyTrend {
   weeks: {
@@ -47,7 +48,7 @@ export class WeeklySnapshotService {
     });
     if (existing) return; // already captured
 
-    // Orders
+    // Orders created this week (for counts / return rate)
     const orders = await prisma.order.findMany({
       where: {
         createdAt: {
@@ -56,36 +57,55 @@ export class WeeklySnapshotService {
         },
         type: "ORDER",
       },
+      select: { status: true },
+    });
+
+    const returned = orders.filter((o) => o.status === OrderStatus.RETURNED);
+    const cancelled = orders.filter((o) => o.status === OrderStatus.CANCELLED);
+    const deliveredCohort = orders.filter(
+      (o) => o.status === OrderStatus.DELIVERED
+    );
+
+    // Orders delivered this week (for revenue / profit)
+    const delivered = await prisma.order.findMany({
+      where: {
+        status: OrderStatus.DELIVERED,
+        deliveredAt: {
+          gte: startOfDay(weekStart),
+          lte: endOfDay(weekEnd),
+        },
+      },
       select: {
-        status: true,
         expectedPrice: true,
+        cashCollected: true,
         actualPaidPrice: true,
         productCost: true,
         shippingFee: true,
+        additionalCosts: true,
         quantity: true,
       },
     });
 
-    const delivered = orders.filter((o) => o.status === OrderStatus.DELIVERED);
-    const returned = orders.filter((o) => o.status === OrderStatus.RETURNED);
-    const cancelled = orders.filter((o) => o.status === OrderStatus.CANCELLED);
-
     const totalRevenue = delivered.reduce(
-      (sum, o) => sum + (o.actualPaidPrice ?? o.expectedPrice) * o.quantity,
+      (sum, o) => sum + orderGrossRevenue(o),
       0
     );
     const totalCogs = delivered.reduce(
-      (sum, o) => sum + o.productCost * o.quantity,
+      (sum, o) => sum + orderProductCost(o),
       0
     );
-    const totalShipping = delivered.reduce((sum, o) => sum + o.shippingFee, 0);
+    const totalShipping = delivered.reduce(
+      (sum, o) => sum + o.shippingFee + o.additionalCosts,
+      0
+    );
 
     const grossProfit = totalRevenue - totalCogs;
     const grossMargin = totalRevenue > 0 ? grossProfit / totalRevenue : 0;
 
-    // Expenses
+    // Expenses (weekly granularity: by entry date; virtual expenses excluded)
     const expenses = await prisma.expense.findMany({
       where: {
+        isVirtual: false,
         createdAt: {
           gte: startOfDay(weekStart),
           lte: endOfDay(weekEnd),
@@ -102,10 +122,10 @@ export class WeeklySnapshotService {
     const netProfit = grossProfit - totalShipping - totalExpenses;
     const netMargin = totalRevenue > 0 ? netProfit / totalRevenue : 0;
 
-    // Return rate
+    // Return rate (within this week's order cohort)
     const returnRate =
-      delivered.length + returned.length > 0
-        ? returned.length / (delivered.length + returned.length)
+      deliveredCohort.length + returned.length > 0
+        ? returned.length / (deliveredCohort.length + returned.length)
         : 0;
 
     // ROAS

@@ -1,5 +1,10 @@
 import { OrdersStats, OrderStatCard } from "@/types/order";
 import { formatCurrency, formatNumber } from "../formatters";
+import {
+  OrderMoneyFields,
+  orderGrossRevenue,
+  orderTotalCost,
+} from "@/lib/order-financials";
 
 /**
  * Transform orders stats into display-ready stat cards
@@ -199,18 +204,12 @@ export function getPaymentStatusBadge(status: string): {
 /**
  * Calculate order profit
  */
-export function calculateOrderProfit(order: {
-  actualPaidPrice: number | null;
-  productCost: number;
-  shippingFee: number;
-  additionalCosts: number;
-}): {
+export function calculateOrderProfit(order: OrderMoneyFields): {
   profit: number;
   margin: number;
 } {
-  const revenue = order.actualPaidPrice || 0;
-  const costs = order.productCost + order.shippingFee + order.additionalCosts;
-  const profit = revenue - costs;
+  const revenue = orderGrossRevenue(order);
+  const profit = revenue - orderTotalCost(order);
   const margin = revenue > 0 ? (profit / revenue) * 100 : 0;
 
   return { profit, margin };

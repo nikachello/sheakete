@@ -27,7 +27,7 @@ export function exportToCSV(
     "ტიპი",
     "მოსალოდნელი ფასი",
     "შემოსავალი",
-    "პროდუქტის ღირებულება",
+    "პროდუქტის ღირებულება (ერთეული)",
     "მიწოდება",
     "დამატებითი ხარჯები",
     "მოგება",
@@ -114,7 +114,8 @@ export function generateSummaryReport(orders: EnrichedOrder[]): string {
   const totalRevenue = orders.reduce((sum, o) => sum + o.revenue, 0);
   const totalProfit = orders.reduce((sum, o) => sum + o.profit, 0);
   const totalCosts = orders.reduce(
-    (sum, o) => sum + o.productCost + o.shippingFee + o.additionalCosts,
+    (sum, o) =>
+      sum + o.productCost * o.quantity + o.shippingFee + o.additionalCosts,
     0
   );
   const averageOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;

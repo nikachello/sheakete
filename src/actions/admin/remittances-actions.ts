@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { requireAdmin } from "@/lib/admin-auth";
 import { RemittanceRepository } from "@/repositories/remittance.repository";
 import { createRemittanceSchema } from "@/validations/remittance.validation";
 import { revalidatePath } from "next/cache";
@@ -13,6 +14,7 @@ const remittanceRepo = new RemittanceRepository();
 
 export async function createRemittance(rawData: unknown) {
   try {
+    await requireAdmin();
     // Validate input
     const data = createRemittanceSchema.parse(rawData);
 
@@ -65,21 +67,29 @@ export async function createRemittance(rawData: unknown) {
         },
       });
 
-      // Update orders to SETTLED
-      await tx.order.updateMany({
-        where: { id: { in: data.orderIds } },
+      // Update orders to SETTLED — guarded so a concurrent remittance cannot
+      // include the same orders twice.
+      const settled = await tx.order.updateMany({
+        where: {
+          id: { in: data.orderIds },
+          paymentStatus: PaymentStatus.COLLECTED,
+          remittanceId: null,
+        },
         data: {
           paymentStatus: PaymentStatus.SETTLED,
           remittanceId: newRemittance.id,
         },
       });
+      if (settled.count !== data.orderIds.length) {
+        throw new Error("Some orders were remitted concurrently. Refresh and retry.");
+      }
 
       return newRemittance;
     });
 
-    revalidatePath("/remittances");
-    revalidatePath("/dashboard");
-    revalidatePath("/finances");
+    revalidatePath("/admin/remittances");
+    revalidatePath("/admin/dashboard");
+    revalidatePath("/admin/finances");
 
     return { success: true, data: remittance };
   } catch (error) {
@@ -94,6 +104,7 @@ export async function createRemittance(rawData: unknown) {
 
 export async function getRemittances() {
   try {
+    await requireAdmin();
     const remittances = await remittanceRepo.findAll();
     return { success: true, data: remittances };
   } catch (error) {
@@ -104,6 +115,7 @@ export async function getRemittances() {
 
 export async function getCollectedOrders() {
   try {
+    await requireAdmin();
     const orders = await prisma.order.findMany({
       where: {
         paymentStatus: PaymentStatus.COLLECTED,

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { Order, OrderStatus, Prisma } from "@prisma-client";
+import type { OrderMoneyFields } from "@/lib/order-financials";
 
 export class OrderRepository {
   async findById(id: string): Promise<Order | null> {
@@ -11,26 +12,19 @@ export class OrderRepository {
   async findDeliveredInPeriod(
     startDate: Date,
     endDate: Date
-  ): Promise<
-    Array<{
-      actualPaidPrice: number | null;
-      expectedPrice: number;
-      productCost: number;
-      quantity: number;
-      shippingFee: number;
-      additionalCosts: number;
-    }>
-  > {
+  ): Promise<OrderMoneyFields[]> {
     return prisma.order.findMany({
       where: {
         status: OrderStatus.DELIVERED,
-        updatedAt: {
+        // Bucket by delivery date; updatedAt moves on any later edit (e.g. remittance).
+        deliveredAt: {
           gte: startDate,
           lte: endDate,
         },
       },
       select: {
         actualPaidPrice: true,
+        cashCollected: true,
         expectedPrice: true,
         productCost: true,
         quantity: true,
@@ -57,7 +51,7 @@ export class OrderRepository {
           {
             status: OrderStatus.DELIVERED,
             paymentStatus: "COLLECTED",
-            updatedAt: { lt: fortyEightHoursAgo },
+            deliveredAt: { lt: fortyEightHoursAgo },
           },
           // Returned orders
           {

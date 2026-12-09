@@ -9,8 +9,10 @@ import {
   Users,
   Menu,
   Activity,
+  LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { logoutAdmin } from "@/actions/admin/auth-actions";
 import { useState } from "react";
 
 const menuItems = [
@@ -92,6 +94,15 @@ const SidebarContent = () => {
             </span>
           </div>
         </div>
+        <form action={logoutAdmin} className="mt-2">
+          <button
+            type="submit"
+            className="flex w-full items-center gap-2 px-3 py-2 text-xs text-zinc-500 hover:text-zinc-900 rounded-md hover:bg-zinc-50"
+          >
+            <LogOut className="size-3.5" />
+            გასვლა
+          </button>
+        </form>
       </div>
     </div>
   );

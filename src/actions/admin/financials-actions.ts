@@ -1,11 +1,14 @@
 "use server";
 
+import { requireAdmin } from "@/lib/admin-auth";
+
 import { bankReconciliation } from "@/services/financial/bank-reconciliation.service";
 import { financialCalculator } from "@/services/financial/financial-calculator.service";
 import { startOfMonth, endOfMonth, subMonths } from "date-fns";
 
 export async function getCurrentMonthProfit() {
   try {
+    await requireAdmin();
     const now = new Date();
     const start = startOfMonth(now);
     const end = endOfMonth(now);
@@ -24,6 +27,7 @@ export async function getCurrentMonthProfit() {
 
 export async function getFinancialsData() {
   try {
+    await requireAdmin();
     const now = new Date();
     const currentMonthStart = startOfMonth(now);
     const currentMonthEnd = endOfMonth(now);
@@ -62,6 +66,7 @@ export async function getFinancialsData() {
 
 export async function getCurrentBankBalance() {
   try {
+    await requireAdmin();
     const balance = await bankReconciliation.getCurrentBankBalance();
     return { success: true, data: balance };
   } catch (error) {
@@ -72,6 +77,7 @@ export async function getCurrentBankBalance() {
 
 export async function reconcileBankBalance() {
   try {
+    await requireAdmin();
     const reconciliation = await bankReconciliation.reconcileBankBalance();
     return { success: true, data: reconciliation };
   } catch (error) {

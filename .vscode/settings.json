@@ -1,0 +1,6 @@
+{
+  // This project uses Prisma 6 (see package.json). Without this, the Prisma
+  // extension validates the schema with Prisma 7 rules and wrongly flags
+  // `url = env("DATABASE_URL")` in the datasource block.
+  "prisma.pinToPrisma6": true
+}

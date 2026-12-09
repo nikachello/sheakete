@@ -213,8 +213,7 @@ export function OrderFormDialog({
       let res;
       if (mode === "convert" && leadId) {
         // Convert lead to order
-        await confirmLeadAndCreateOrder(leadId, orderData);
-        res = { success: true };
+        res = await confirmLeadAndCreateOrder(leadId, orderData);
       } else {
         // Create new order
         res = await createOrder(orderData);
@@ -425,7 +424,7 @@ export function OrderFormDialog({
             </h3>
 
             <FormField
-              label="პროდუქტის ღირებულება"
+              label="პროდუქტის ღირებულება (1 ერთეულის)"
               error={getError("productCost")}
             >
               <Input
@@ -441,7 +440,18 @@ export function OrderFormDialog({
                 }
               />
               <p className="text-xs text-muted-foreground mt-1">
-                მხოლოდ პროდუქტის ფასი (მიწოდება + გადასახადი ცალ-ცალკე)
+                მხოლოდ 1 ერთეულის ფასი (მიწოდება + გადასახადი ცალ-ცალკე)
+                {parseFloat(formData.productCost) > 0 &&
+                  (parseInt(formData.quantity) || 1) > 1 && (
+                    <>
+                      {" "}· სულ:{" "}
+                      {(
+                        parseFloat(formData.productCost) *
+                        (parseInt(formData.quantity) || 1)
+                      ).toFixed(2)}{" "}
+                      ₾
+                    </>
+                  )}
               </p>
             </FormField>
 

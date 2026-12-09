@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { subMonths } from "date-fns";
 import { OrderStatus } from "@prisma-client";
+import { orderGrossRevenue } from "@/lib/order-financials";
 
 export interface ABCClassification {
   productId: string;
@@ -26,21 +27,25 @@ export class ABCAnalysisService {
       where: {
         status: OrderStatus.DELIVERED,
         productId: { not: null },
-        createdAt: { gte: startDate },
+        deliveredAt: { gte: startDate },
       },
       select: {
         productId: true,
         productTitle: true,
         quantity: true,
         actualPaidPrice: true,
+        cashCollected: true,
         expectedPrice: true,
+        productCost: true,
+        shippingFee: true,
+        additionalCosts: true,
       },
     });
 
     const productStats = orders.reduce(
       (acc, order) => {
         const key = order.productId!;
-        const revenue = order.actualPaidPrice ?? order.expectedPrice;
+        const revenue = orderGrossRevenue(order);
 
         if (!acc[key]) {
           acc[key] = {

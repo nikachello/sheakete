@@ -2,13 +2,32 @@
 
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { OrderStatus, OrderType } from "@prisma-client";
+import { OrderStatus, OrderType, Prisma } from "@prisma-client";
 import { requireAdmin } from "@/lib/admin-auth";
 import { confirmLead as confirmLeadTransition } from "@/services/analytics/confirm-lead.service";
 import { scheduleConversions } from "@/lib/meta/outbox";
+import { normalizePhone } from "@/lib/meta/payload";
 import { z } from "zod";
 
+const leadId = z.string().uuid();
+const optionalNote = z.string().trim().max(2000).optional();
+
+// Every lead submitted through the site carries a submissionId and keeps it
+// after confirmation (when its type flips to ORDER). Counting by that keeps
+// confirmed leads in the "incoming leads" numbers.
+const incomingLead: Prisma.OrderWhereInput = {
+  OR: [{ type: OrderType.LEAD }, { submissionId: { not: null } }],
+};
+
+function revalidateLeads() {
+  revalidatePath("/admin/leads");
+  revalidatePath("/admin/orders");
+  revalidatePath("/admin/dashboard");
+  revalidatePath("/admin/stocks");
+}
+
 export const getLeadsStats = async () => {
+  await requireAdmin();
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const yesterday = new Date(today);
@@ -16,7 +35,6 @@ export const getLeadsStats = async () => {
   const weekAgo = new Date(today);
   weekAgo.setDate(weekAgo.getDate() - 7);
 
-  // Execute all queries in a single database transaction
   const [
     activeLeads,
     needsFollowUp,
@@ -32,29 +50,27 @@ export const getLeadsStats = async () => {
       where: { type: OrderType.LEAD, status: OrderStatus.NO_ANSWER },
     }),
     prisma.order.count({
-      where: { type: OrderType.LEAD, createdAt: { gte: today } },
+      where: { ...incomingLead, createdAt: { gte: today } },
     }),
+    prisma.order.count({
+      where: { ...incomingLead, createdAt: { gte: yesterday, lt: today } },
+    }),
+    // Cohort conversion: of the leads that came in during the last 7 days,
+    // how many became orders (whatever status they have reached since).
     prisma.order.count({
       where: {
-        type: OrderType.LEAD,
-        createdAt: { gte: yesterday, lt: today },
-      },
-    }),
-    // Logic fix: count everything confirmed this week, regardless of creation date
-    prisma.order.count({
-      where: {
-        status: OrderStatus.CONFIRMED,
-        updatedAt: { gte: weekAgo },
+        submissionId: { not: null },
+        type: OrderType.ORDER,
+        createdAt: { gte: weekAgo },
       },
     }),
     prisma.order.count({
-      where: { type: OrderType.LEAD, createdAt: { gte: weekAgo } },
+      where: { ...incomingLead, createdAt: { gte: weekAgo } },
     }),
   ]);
 
-  // Use Number() to ensure float division and avoid any JS engine weirdness
   const conversionRate =
-    weeklyTotal > 0 ? (Number(weeklyConfirmed) / Number(weeklyTotal)) * 100 : 0;
+    weeklyTotal > 0 ? (weeklyConfirmed / weeklyTotal) * 100 : 0;
 
   const todayTrend =
     yesterdayLeads > 0
@@ -66,7 +82,7 @@ export const getLeadsStats = async () => {
   return {
     activeLeads: { count: activeLeads, label: "აქტიური ლიდები" },
     conversionRate: {
-      percentage: Number(conversionRate.toFixed(2)), // Clean up decimals
+      percentage: Number(conversionRate.toFixed(2)),
       confirmed: weeklyConfirmed,
       total: weeklyTotal,
       label: "კონვერსიის მაჩვენებელი",
@@ -85,12 +101,12 @@ export const getLeadsStats = async () => {
 };
 
 export async function getLeadsAnalytics() {
+  await requireAdmin();
   const now = new Date();
   const thirtyDaysAgo = new Date(now);
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
   const [statusBreakdown, dailyLeads] = await Promise.all([
-    // Status breakdown
     prisma.order.groupBy({
       by: ["status"],
       where: {
@@ -102,13 +118,12 @@ export async function getLeadsAnalytics() {
       },
     }),
 
-    // Daily lead creation for the last 30 days
     prisma.$queryRaw`
-      SELECT 
+      SELECT
         DATE("createdAt") as date,
         COUNT(*) as count
       FROM "Order"
-      WHERE "type" = 'LEAD'
+      WHERE ("type" = 'LEAD' OR "submissionId" IS NOT NULL)
         AND "createdAt" >= ${thirtyDaysAgo}
       GROUP BY DATE("createdAt")
       ORDER BY date DESC
@@ -124,49 +139,64 @@ export async function getLeadsAnalytics() {
 /**
  * Quick action: Confirm a lead (convert to order)
  */
-export async function confirmLead(leadId: string) {
+export async function confirmLead(id: string) {
   try {
     await requireAdmin();
-    z.string().uuid().parse(leadId);
+    leadId.parse(id);
     const updatedOrder = await prisma.$transaction(async (tx) => {
-      await confirmLeadTransition(tx, leadId);
-      return tx.order.findUniqueOrThrow({ where: { id: leadId } });
+      await confirmLeadTransition(tx, id);
+      return tx.order.findUniqueOrThrow({ where: { id } });
     });
-    scheduleConversions(leadId);
-
-    revalidatePath("/leads");
-    revalidatePath("/admin/leads");
+    scheduleConversions(id);
+    revalidateLeads();
 
     return { success: true, order: updatedOrder };
   } catch (error) {
     console.error("Error confirming lead:", error);
-    return { success: false, error: "Failed to confirm lead" };
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to confirm lead",
+    };
   }
+}
+
+async function setLeadStatus(
+  id: string,
+  status: OrderStatus,
+  noteLine: string | undefined
+) {
+  return prisma.$transaction(async (tx) => {
+    const lead = await tx.order.findUnique({ where: { id } });
+    if (!lead || lead.type !== OrderType.LEAD) {
+      throw new Error("ლიდი ვერ მოიძებნა (შესაძლოა უკვე შეკვეთაა)");
+    }
+    const changed = await tx.order.updateMany({
+      // Only while it is still a lead: a concurrent confirmation wins.
+      where: { id, type: OrderType.LEAD },
+      data: {
+        status,
+        notes: noteLine ? `${noteLine}\n\n${lead.notes || ""}` : lead.notes,
+      },
+    });
+    if (!changed.count) throw new Error("ლიდი უკვე შეიცვალა");
+    return tx.order.findUniqueOrThrow({ where: { id } });
+  });
 }
 
 /**
  * Quick action: Cancel a lead
  */
-export async function cancelLead(leadId: string, reason?: string) {
+export async function cancelLead(id: string, reason?: string) {
   try {
-    const existingLead = await prisma.order.findUnique({
-      where: { id: leadId },
-    });
-
-    const updatedOrder = await prisma.order.update({
-      where: { id: leadId },
-      data: {
-        status: OrderStatus.CANCELLED,
-        notes: reason
-          ? `გაუქმების მიზეზი: ${reason}\n\n${existingLead?.notes || ""}`
-          : existingLead?.notes,
-        updatedAt: new Date(),
-      },
-    });
-
-    revalidatePath("/leads");
-    revalidatePath("/admin/leads");
-
+    await requireAdmin();
+    leadId.parse(id);
+    const note = optionalNote.parse(reason);
+    const updatedOrder = await setLeadStatus(
+      id,
+      OrderStatus.CANCELLED,
+      note ? `გაუქმების მიზეზი: ${note}` : undefined
+    );
+    revalidateLeads();
     return { success: true, order: updatedOrder };
   } catch (error) {
     console.error("Error cancelling lead:", error);
@@ -177,26 +207,16 @@ export async function cancelLead(leadId: string, reason?: string) {
 /**
  * Quick action: Mark as "No Answer"
  */
-export async function markAsNoAnswer(leadId: string, note?: string) {
+export async function markAsNoAnswer(id: string, note?: string) {
   try {
-    const existingLead = await prisma.order.findUnique({
-      where: { id: leadId },
-    });
-
-    const updatedOrder = await prisma.order.update({
-      where: { id: leadId },
-      data: {
-        status: OrderStatus.NO_ANSWER,
-        notes: note
-          ? `${note}\n\n${existingLead?.notes || ""}`
-          : existingLead?.notes,
-        updatedAt: new Date(),
-      },
-    });
-
-    revalidatePath("/leads");
-    revalidatePath("/admin/leads");
-
+    await requireAdmin();
+    leadId.parse(id);
+    const updatedOrder = await setLeadStatus(
+      id,
+      OrderStatus.NO_ANSWER,
+      optionalNote.parse(note)
+    );
+    revalidateLeads();
     return { success: true, order: updatedOrder };
   } catch (error) {
     console.error("Error marking as no answer:", error);
@@ -210,7 +230,7 @@ export async function markAsNoAnswer(leadId: string, note?: string) {
 export async function confirmMultipleLeads(leadIds: string[]) {
   try {
     await requireAdmin();
-    const ids = z.array(z.string().uuid()).max(100).parse(leadIds);
+    const ids = z.array(leadId).max(100).parse(leadIds);
     const count = await prisma.$transaction(async (tx) => {
       let confirmed = 0;
       for (const id of ids) {
@@ -219,24 +239,27 @@ export async function confirmMultipleLeads(leadIds: string[]) {
       return confirmed;
     });
     scheduleConversions();
-
-    revalidatePath("/leads");
-    revalidatePath("/admin/leads");
+    revalidateLeads();
 
     return { success: true, count };
   } catch (error) {
     console.error("Error confirming multiple leads:", error);
-    return { success: false, error: "Failed to confirm leads" };
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to confirm leads",
+    };
   }
 }
 
 /**
  * Get lead by ID
  */
-export async function getLeadById(leadId: string) {
+export async function getLeadById(id: string) {
   try {
+    await requireAdmin();
+    leadId.parse(id);
     const lead = await prisma.order.findUnique({
-      where: { id: leadId },
+      where: { id },
     });
 
     return { success: true, lead };
@@ -247,6 +270,7 @@ export async function getLeadById(leadId: string) {
 }
 
 export const getLeads = async () => {
+  await requireAdmin();
   return await prisma.order.findMany({
     where: {
       type: "LEAD",
@@ -258,6 +282,21 @@ export const getLeads = async () => {
   });
 };
 
+const updateLeadSchema = z
+  .object({
+    customerName: z.string().trim().min(2).max(100),
+    customerPhone: z.string().trim().min(9).max(30),
+    status: z.enum([
+      OrderStatus.PENDING,
+      OrderStatus.NO_ANSWER,
+      OrderStatus.CANCELLED,
+      OrderStatus.CONFIRMED,
+    ]),
+    expectedPrice: z.coerce.number().positive().finite(),
+  })
+  .partial()
+  .strict();
+
 export async function updateLead(
   id: string,
   data: Partial<{
@@ -268,26 +307,32 @@ export async function updateLead(
   }>
 ) {
   await requireAdmin();
-  if (typeof data.expectedPrice === "string") {
-    data.expectedPrice = parseFloat(data.expectedPrice);
-    if (isNaN(data.expectedPrice)) {
-      data.expectedPrice = 0; // fallback
-    }
+  leadId.parse(id);
+  const { status, ...fields } = updateLeadSchema.parse(data);
+  if (fields.customerPhone) {
+    // Same normalisation as the public form; Meta hashing relies on it.
+    fields.customerPhone = normalizePhone(fields.customerPhone);
   }
 
-  if (data.status === OrderStatus.CONFIRMED) {
-    await prisma.$transaction((tx) => confirmLeadTransition(tx, id, data));
+  if (status === OrderStatus.CONFIRMED) {
+    const confirmed = await prisma.$transaction((tx) =>
+      confirmLeadTransition(tx, id, fields)
+    );
+    if (!confirmed) throw new Error("ლიდი ვერ მოიძებნა");
     scheduleConversions(id);
   } else {
-    await prisma.order.update({ where: { id }, data });
+    const changed = await prisma.order.updateMany({
+      where: { id, type: OrderType.LEAD },
+      data: { ...fields, ...(status ? { status } : {}) },
+    });
+    if (!changed.count) throw new Error("ლიდი ვერ მოიძებნა");
   }
 
-  revalidatePath("/leads");
-  revalidatePath("/admin/leads");
+  revalidateLeads();
 }
 
 export async function confirmLeadAndCreateOrder(
-  leadId: string,
+  id: string,
   data: {
     city?: string;
     address?: string;
@@ -301,9 +346,28 @@ export async function confirmLeadAndCreateOrder(
     comboDetails?: string;
     notes?: string;
   }
+): Promise<{ success: true } | { success: false; error: string }> {
+  try {
+    await confirmLeadAndCreateOrderUnsafe(id, data);
+    return { success: true };
+  } catch (error) {
+    console.error("Error converting lead:", error);
+    if (error instanceof z.ZodError) {
+      return { success: false, error: "არასწორი მონაცემები" };
+    }
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to convert lead",
+    };
+  }
+}
+
+async function confirmLeadAndCreateOrderUnsafe(
+  id: string,
+  data: Parameters<typeof confirmLeadAndCreateOrder>[1]
 ) {
   await requireAdmin();
-  z.string().uuid().parse(leadId);
+  leadId.parse(id);
   const input = z.object({
     city: z.string().trim().max(100).optional(),
     address: z.string().trim().max(500).optional(),
@@ -317,16 +381,13 @@ export async function confirmLeadAndCreateOrder(
     comboDetails: z.string().max(1000).optional(),
     notes: z.string().max(2000).optional(),
   }).parse(data);
-  await prisma.$transaction((tx) => confirmLeadTransition(tx, leadId, {
+  const confirmed = await prisma.$transaction((tx) => confirmLeadTransition(tx, id, {
       ...input,
       productCost: input.productCost ?? 0,
       shippingFee: input.shippingFee ?? 0,
       additionalCosts: input.additionalCosts ?? 0,
   }));
-  scheduleConversions(leadId);
-
-  revalidatePath("/leads");
-  revalidatePath("/admin/leads");
-  revalidatePath("/orders");
-  revalidatePath("/admin/orders");
+  if (!confirmed) throw new Error("ლიდი უკვე დადასტურებულია ან ვერ მოიძებნა");
+  scheduleConversions(id);
+  revalidateLeads();
 }

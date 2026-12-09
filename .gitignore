@@ -34,6 +34,5 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
-/generated/prisma
-
-/generated/prisma
+# prisma client is generated on install (postinstall)
+/prisma/generated/

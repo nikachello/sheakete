@@ -46,5 +46,6 @@ export interface BankReconciliation {
     remittances: number;
     expenses: number;
     founderRepayments: number;
+    customerRefunds: number;
   };
 }

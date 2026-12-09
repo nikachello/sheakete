@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { BankReconciliation } from "@/types/financial.types";
-import { BankTransactionType } from "@prisma-client";
+import { BankTransactionType, FounderLoanType } from "@prisma-client";
 
 export class BankReconciliationService {
   /**
@@ -26,37 +26,40 @@ export class BankReconciliationService {
   }
 
   /**
-   * Reconcile bank balance
-   * Verify calculated balance matches expected
+   * Reconcile bank balance.
+   * `calculated` comes from the bank ledger (BankTransaction); `expected` is
+   * rebuilt independently from the source records (remittances, bank-paid
+   * expenses, founder repayments). A discrepancy means a missing, duplicated
+   * or orphaned bank transaction.
    */
   async reconcileBankBalance(): Promise<BankReconciliation> {
     const calculated = await this.getCurrentBankBalance();
 
-    // Verify against components
-    const [remittances, expenses, founderRepayments] = await Promise.all([
-      prisma.bankTransaction.aggregate({
-        where: { type: BankTransactionType.IN, remittanceId: { not: null } },
+    const [remittances, expenses, founderRepayments, refunds] = await Promise.all([
+      prisma.remittance.aggregate({ _sum: { totalAmount: true } }),
+      prisma.expense.aggregate({
+        where: { paidFromBank: true },
         _sum: { amount: true },
       }),
-      prisma.bankTransaction.aggregate({
-        where: { type: BankTransactionType.OUT, expenseId: { not: null } },
+      prisma.founderLoanTransaction.aggregate({
+        where: { type: FounderLoanType.COMPANY_REPAID_FOUNDER },
         _sum: { amount: true },
       }),
+      // Customer refunds are recorded only as order-linked bank transactions
+      // (returns before refunds were tracked have none), so they come from there.
       prisma.bankTransaction.aggregate({
-        where: {
-          type: BankTransactionType.OUT,
-          expenseId: null,
-          remittanceId: null,
-        },
+        where: { type: BankTransactionType.OUT, orderId: { not: null } },
         _sum: { amount: true },
       }),
     ]);
 
-    const remittancesTotal = remittances._sum.amount || 0;
+    const remittancesTotal = remittances._sum.totalAmount || 0;
     const expensesTotal = expenses._sum.amount || 0;
     const repaymentsTotal = founderRepayments._sum.amount || 0;
+    const refundsTotal = refunds._sum.amount || 0;
 
-    const expected = remittancesTotal - expensesTotal - repaymentsTotal;
+    const expected =
+      remittancesTotal - expensesTotal - repaymentsTotal - refundsTotal;
     const discrepancy = calculated - expected;
 
     return {
@@ -68,6 +71,7 @@ export class BankReconciliationService {
         remittances: remittancesTotal,
         expenses: expensesTotal,
         founderRepayments: repaymentsTotal,
+        customerRefunds: refundsTotal,
       },
     };
   }

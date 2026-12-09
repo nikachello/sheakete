@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/table";
 import { useState, useMemo } from "react";
 import { Order } from "@prisma-client";
+import { orderGrossRevenue, orderProfit } from "@/lib/order-financials";
 import {
   Search,
   SlidersHorizontal,
@@ -62,12 +63,12 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
   const enrichedOrders = useMemo(() => {
     return orders.map((order) => ({
       ...order,
-      profit:
-        (order.actualPaidPrice || order.cashCollected || order.expectedPrice) -
-        order.productCost -
-        order.shippingFee -
-        order.additionalCosts,
-      revenue: order.actualPaidPrice || order.cashCollected || 0,
+      profit: orderProfit(order),
+      // Realised revenue only: nothing until the customer has paid.
+      revenue:
+        order.cashCollected != null || order.actualPaidPrice != null
+          ? orderGrossRevenue(order)
+          : 0,
     }));
   }, [orders]);
 

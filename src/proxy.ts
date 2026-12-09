@@ -1,21 +1,18 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { ADMIN_COOKIE, verifyAdminSessionToken } from "@/lib/admin-session";
 
 export default function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // 1. Skip middleware if it's the login page itself
+  // The login page itself is public.
   if (pathname === "/admin/shesvla") {
     return NextResponse.next();
   }
 
-  // 2. Protect all other /admin routes
-  if (pathname.startsWith("/admin")) {
-    const authCookie = request.cookies.get("admin_access");
-
-    if (authCookie?.value !== process.env.ADMIN_PASSWORD) {
-      return NextResponse.redirect(new URL("/admin/shesvla", request.url));
-    }
+  // Fails closed: with no ADMIN_PASSWORD configured, no token verifies.
+  if (!verifyAdminSessionToken(request.cookies.get(ADMIN_COOKIE)?.value)) {
+    return NextResponse.redirect(new URL("/admin/shesvla", request.url));
   }
 
   return NextResponse.next();

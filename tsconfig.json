@@ -18,10 +18,9 @@
         "name": "next"
       }
     ],
-    "baseUrl": ".",
     "paths": {
       "@prisma-client": ["./prisma/generated/prisma/client"],
-      "@/*": ["src/*"]
+      "@/*": ["./src/*"]
     }
   },
   "include": [

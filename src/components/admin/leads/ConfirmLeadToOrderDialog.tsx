@@ -39,7 +39,7 @@ export function ConfirmLeadDialog({
   const handleConfirm = async () => {
     setLoading(true);
     try {
-      await confirmLeadAndCreateOrder(leadId, {
+      const res = await confirmLeadAndCreateOrder(leadId, {
         city,
         address,
         productTitle,
@@ -47,6 +47,11 @@ export function ConfirmLeadDialog({
         productId,
         quantity,
       });
+      if (!res.success) {
+        alert(res.error);
+        setLoading(false);
+        return;
+      }
       setOpen(false);
       onClose();
       setCity("");

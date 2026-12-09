@@ -1,20 +1,46 @@
 import { prisma } from "@/lib/prisma";
 import { StockRepository } from "@/repositories/stock.repository";
 import { StockAlert } from "@/types/stock.types";
-import { $Enums, StockMovementType } from "@prisma-client";
+import { $Enums, Prisma, StockMovementType } from "@prisma-client";
 
-// Type for transaction client
-type TransactionClient = Omit<
-  typeof prisma,
-  "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends"
->;
+type TransactionClient = Prisma.TransactionClient;
 
 export class StockManagerService {
   constructor(private stockRepo: StockRepository) {}
 
+  // Stock policy: a product is "tracked" once it has a Stock row (created by the
+  // first purchase/adjustment). Untracked products skip all stock bookkeeping
+  // instead of blocking orders.
+
+  private async findMovement(
+    client: TransactionClient,
+    orderId: string,
+    type: StockMovementType
+  ) {
+    return client.stockMovement.findUnique({
+      where: { orderId_type: { orderId, type } },
+    });
+  }
+
+  /** Reservation still holding stock for this order (made and not released). */
+  private async activeReservation(client: TransactionClient, orderId: string) {
+    const reservation = await this.findMovement(
+      client,
+      orderId,
+      StockMovementType.RESERVATION
+    );
+    if (!reservation) return null;
+    const release = await this.findMovement(
+      client,
+      orderId,
+      StockMovementType.RESERVATION_RELEASE
+    );
+    return release ? null : reservation;
+  }
+
   /**
-   * Reserve stock when order is confirmed
-   * @param tx - Optional transaction client. If provided, uses it; otherwise creates new transaction
+   * Reserve stock when an order is confirmed.
+   * Returns false for untracked products. Throws when tracked stock is insufficient.
    */
   async reserveStock(
     productId: string,
@@ -22,23 +48,28 @@ export class StockManagerService {
     quantity: number,
     orderId: string,
     tx?: TransactionClient
-  ): Promise<void> {
+  ): Promise<boolean> {
     const executeReservation = async (client: TransactionClient) => {
-      // Check available stock
-      const stock = await client.stock.findUnique({
-        where: { productId },
-      });
+      if (await this.findMovement(client, orderId, StockMovementType.RESERVATION)) {
+        return true; // already reserved
+      }
 
-      const available =
-        (stock?.quantityOnHand || 0) - (stock?.quantityReserved || 0);
+      // Atomic check-and-reserve: concurrent confirmations cannot oversell.
+      const reserved = await client.$executeRaw`
+        UPDATE "Stock"
+        SET "quantityReserved" = "quantityReserved" + ${quantity}, "updatedAt" = NOW()
+        WHERE "productId" = ${productId}
+          AND "quantityOnHand" - "quantityReserved" >= ${quantity}`;
 
-      if (available < quantity) {
+      if (!reserved) {
+        const stock = await client.stock.findUnique({ where: { productId } });
+        if (!stock) return false; // untracked product
+        const available = stock.quantityOnHand - stock.quantityReserved;
         throw new Error(
-          `არასაკმარისი მარაგი. ხელმისაწვდომია: ${available}, საჭიროა: ${quantity}`
+          `არასაკმარისი მარაგი (${productTitle}). ხელმისაწვდომია: ${available}, საჭიროა: ${quantity}`
         );
       }
 
-      // Create reservation movement
       await client.stockMovement.create({
         data: {
           productId,
@@ -50,34 +81,16 @@ export class StockManagerService {
           notes: "Stock reserved for order",
         },
       });
-
-      // Increase reserved quantity
-      await client.stock.upsert({
-        where: { productId },
-        create: {
-          productId,
-          productTitle,
-          quantityOnHand: 0,
-          quantityReserved: quantity,
-          quantity: 0, // Backward compatibility
-        },
-        update: {
-          quantityReserved: { increment: quantity },
-        },
-      });
+      return true;
     };
 
-    // If transaction provided, use it; otherwise create new transaction
-    if (tx) {
-      await executeReservation(tx);
-    } else {
-      await prisma.$transaction(executeReservation);
-    }
+    return tx
+      ? executeReservation(tx)
+      : prisma.$transaction(executeReservation);
   }
 
   /**
-   * Ship reserved stock (convert reservation to sale)
-   * @param tx - Optional transaction client
+   * Ship stock (convert reservation to sale). Idempotent per order.
    */
   async shipStock(
     productId: string,
@@ -87,42 +100,53 @@ export class StockManagerService {
     tx?: TransactionClient
   ): Promise<void> {
     const executeShipment = async (client: TransactionClient) => {
-      try {
-        // Create shipment movement (unique constraint prevents duplicates)
+      if (await this.findMovement(client, orderId, StockMovementType.SALE)) return;
+
+      const stock = await client.stock.findUnique({ where: { productId } });
+      if (!stock) return; // untracked product
+
+      // Only release what was actually reserved (orders confirmed before
+      // reservations existed for leads have none).
+      const reservation = await this.activeReservation(client, orderId);
+      const reservedQty = reservation ? Math.abs(reservation.quantity) : 0;
+
+      await client.stockMovement.create({
+        data: {
+          productId,
+          productTitle,
+          quantity: -quantity,
+          type: StockMovementType.SALE,
+          isReservation: false,
+          orderId,
+          notes: "Stock shipped to customer",
+          unitCost: stock.averageCost,
+          totalCost:
+            stock.averageCost != null ? stock.averageCost * quantity : null,
+        },
+      });
+
+      if (reservation) {
         await client.stockMovement.create({
           data: {
             productId,
             productTitle,
-            quantity: -quantity,
-            type: StockMovementType.SALE,
-            isReservation: false,
+            quantity: reservedQty,
+            type: StockMovementType.RESERVATION_RELEASE,
+            isReservation: true,
             orderId,
-            notes: "Stock shipped to customer",
+            notes: "Reservation consumed by shipment",
           },
         });
-
-        // Decrease on-hand, decrease reserved
-        await client.stock.update({
-          where: { productId },
-          data: {
-            quantityOnHand: { decrement: quantity },
-            quantityReserved: { decrement: quantity },
-            quantity: { decrement: quantity }, // Backward compatibility
-          },
-        });
-      } catch (error) {
-        // If unique constraint violated, movement already exists
-        if (
-          error &&
-          typeof error === "object" &&
-          "code" in error &&
-          error.code === "P2002"
-        ) {
-          console.log(`Stock movement already exists for order ${orderId}`);
-          return;
-        }
-        throw error;
       }
+
+      await client.stock.update({
+        where: { productId },
+        data: {
+          quantityOnHand: { decrement: quantity },
+          quantityReserved: { decrement: reservedQty },
+          quantity: { decrement: quantity }, // Backward compatibility
+        },
+      });
     };
 
     if (tx) {
@@ -133,57 +157,40 @@ export class StockManagerService {
   }
 
   /**
-   * Process return
-   * @param tx - Optional transaction client
+   * Process return: puts back exactly what was shipped. Idempotent per order;
+   * no-op if the order never shipped from tracked stock.
    */
   async processReturn(
     productId: string,
     productTitle: string,
-    quantity: number,
     orderId: string,
     tx?: TransactionClient
   ): Promise<void> {
     const executeReturn = async (client: TransactionClient) => {
-      try {
-        // Create return movement
-        await client.stockMovement.create({
-          data: {
-            productId,
-            productTitle,
-            quantity: quantity,
-            type: StockMovementType.RETURN,
-            orderId,
-            notes: "Customer return",
-          },
-        });
+      if (await this.findMovement(client, orderId, StockMovementType.RETURN)) return;
 
-        // Add back to stock
-        await client.stock.upsert({
-          where: { productId },
-          create: {
-            productId,
-            productTitle,
-            quantityOnHand: quantity,
-            quantityReserved: 0,
-            quantity: quantity,
-          },
-          update: {
-            quantityOnHand: { increment: quantity },
-            quantity: { increment: quantity },
-          },
-        });
-      } catch (error) {
-        if (
-          error &&
-          typeof error === "object" &&
-          "code" in error &&
-          error.code === "P2002"
-        ) {
-          console.log(`Return movement already exists for order ${orderId}`);
-          return;
-        }
-        throw error;
-      }
+      const sale = await this.findMovement(client, orderId, StockMovementType.SALE);
+      if (!sale) return;
+      const quantity = Math.abs(sale.quantity);
+
+      await client.stockMovement.create({
+        data: {
+          productId: sale.productId,
+          productTitle,
+          quantity,
+          type: StockMovementType.RETURN,
+          orderId,
+          notes: "Customer return",
+        },
+      });
+
+      await client.stock.update({
+        where: { productId: sale.productId },
+        data: {
+          quantityOnHand: { increment: quantity },
+          quantity: { increment: quantity },
+        },
+      });
     };
 
     if (tx) {
@@ -194,36 +201,32 @@ export class StockManagerService {
   }
 
   /**
-   * Cancel reservation (return stock to available)
-   * @param tx - Optional transaction client
+   * Release an order's reservation (e.g. order cancelled). No-op if none is held.
    */
   async cancelReservation(
-    productId: string,
-    productTitle: string,
-    quantity: number,
     orderId: string,
     tx?: TransactionClient
   ): Promise<void> {
     const executeCancellation = async (client: TransactionClient) => {
-      // Create cancellation movement
+      const reservation = await this.activeReservation(client, orderId);
+      if (!reservation) return;
+      const quantity = Math.abs(reservation.quantity);
+
       await client.stockMovement.create({
         data: {
-          productId,
-          productTitle,
-          quantity: quantity, // Positive to add back
-          type: StockMovementType.ADJUSTMENT,
-          isReservation: false,
+          productId: reservation.productId,
+          productTitle: reservation.productTitle,
+          quantity,
+          type: StockMovementType.RESERVATION_RELEASE,
+          isReservation: true,
           orderId,
           notes: "Reservation cancelled",
         },
       });
 
-      // Decrease reserved quantity
       await client.stock.update({
-        where: { productId },
-        data: {
-          quantityReserved: { decrement: quantity },
-        },
+        where: { productId: reservation.productId },
+        data: { quantityReserved: { decrement: quantity } },
       });
     };
 

@@ -1,9 +1,12 @@
 "use server";
 
+import { requireAdmin } from "@/lib/admin-auth";
+
 import { expenseAnalytics } from "@/services/expenses/expense-analytics.service";
 
 export async function getExpenseBreakdown(month: number, year: number) {
   try {
+    await requireAdmin();
     const breakdown = await expenseAnalytics.getExpenseBreakdown(month, year);
     return { success: true, data: breakdown };
   } catch (error) {
@@ -14,6 +17,7 @@ export async function getExpenseBreakdown(month: number, year: number) {
 
 export async function getExpenseTrends(months: number = 6) {
   try {
+    await requireAdmin();
     const trends = await expenseAnalytics.getExpenseTrends(months);
     return { success: true, data: trends };
   } catch (error) {
@@ -28,6 +32,7 @@ export async function getExpenseRatios(
   revenue: number
 ) {
   try {
+    await requireAdmin();
     const ratios = await expenseAnalytics.getExpenseRatios(
       month,
       year,

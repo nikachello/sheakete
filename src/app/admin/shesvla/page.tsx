@@ -1,18 +1,31 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { loginAdmin } from "@/actions/admin/auth-actions";
 
 export default function LoginPage() {
   const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
   const router = useRouter();
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    document.cookie = `admin_access=${password}; path=/; max-age=86400`;
-
-    router.push("/admin/dashboard");
-    router.refresh();
+    setLoading(true);
+    setError("");
+    try {
+      const res = await loginAdmin(password);
+      if (!res.success) {
+        setError(res.error);
+        return;
+      }
+      router.push("/admin/dashboard");
+      router.refresh();
+    } catch {
+      setError("დაფიქსირდა შეცდომა. სცადეთ თავიდან.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -29,7 +42,11 @@ export default function LoginPage() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <button className="w-full bg-[#8B5E3C] text-white py-2 rounded">
+        {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
+        <button
+          disabled={loading}
+          className="w-full bg-[#8B5E3C] text-white py-2 rounded disabled:opacity-60"
+        >
           შესვლა
         </button>
       </form>

@@ -60,6 +60,24 @@ export class FounderLoanService {
    */
   async repayFounderLoan(amount: number, note?: string): Promise<void> {
     await prisma.$transaction(async (tx) => {
+      // Cannot repay more than the company currently owes.
+      const [owes, repaid] = await Promise.all([
+        tx.founderLoanTransaction.aggregate({
+          where: { type: FounderLoanType.COMPANY_OWES_FOUNDER },
+          _sum: { amount: true },
+        }),
+        tx.founderLoanTransaction.aggregate({
+          where: { type: FounderLoanType.COMPANY_REPAID_FOUNDER },
+          _sum: { amount: true },
+        }),
+      ]);
+      const outstanding = (owes._sum.amount || 0) - (repaid._sum.amount || 0);
+      if (amount > outstanding + 0.005) {
+        throw new Error(
+          `თანხა აღემატება დავალიანებას (${outstanding.toFixed(2)} ₾)`
+        );
+      }
+
       // Create founder loan transaction
       await tx.founderLoanTransaction.create({
         data: {

@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { requireAdmin } from "@/lib/admin-auth";
 import { ExpenseRepository } from "@/repositories/expense.repository";
 import { founderLoanService } from "@/services/expenses/founder-loan.service";
 import { createExpenseSchema } from "@/validations/expense.validation";
@@ -10,12 +11,19 @@ import {
   ExpenseType,
   FounderLoanType,
 } from "@prisma-client";
+import { z } from "zod";
 
 const expenseRepo = new ExpenseRepository();
+const monthSchema = z.number().int().min(1).max(12);
+const yearSchema = z.number().int().min(2020).max(2100);
 
 export async function getExpensesByMonth(month: number, year: number) {
   try {
-    const expenses = await expenseRepo.findByMonth(month, year);
+    await requireAdmin();
+    const expenses = await expenseRepo.findByMonth(
+      monthSchema.parse(month),
+      yearSchema.parse(year)
+    );
     return { success: true, data: expenses };
   } catch (error) {
     console.error("Failed to get expenses:", error);
@@ -25,7 +33,11 @@ export async function getExpensesByMonth(month: number, year: number) {
 
 export async function getExpenseStats(month: number, year: number) {
   try {
-    const expenses = await expenseRepo.findByMonth(month, year);
+    await requireAdmin();
+    const expenses = await expenseRepo.findByMonth(
+      monthSchema.parse(month),
+      yearSchema.parse(year)
+    );
 
     const totalAmount = expenses.reduce((sum, e) => sum + e.amount, 0);
 
@@ -69,12 +81,9 @@ export async function getExpenseStats(month: number, year: number) {
 
 export async function createExpense(rawData: unknown) {
   try {
-    // Validate input
+    await requireAdmin();
+    // Validate input (amount must be positive)
     const data = createExpenseSchema.parse(rawData);
-
-    if (data.amount < 0) {
-      throw new Error("თანხა უნდა იყოს 0-ზე მეტი");
-    }
 
     const expense = await prisma.$transaction(async (tx) => {
       // Create expense
@@ -118,8 +127,9 @@ export async function createExpense(rawData: unknown) {
       return newExpense;
     });
 
-    revalidatePath("/expenses");
-    revalidatePath("/finances");
+    revalidatePath("/admin/expenses");
+    revalidatePath("/admin/finances");
+    revalidatePath("/admin/dashboard");
 
     return { success: true, data: expense };
   } catch (error) {
@@ -127,13 +137,18 @@ export async function createExpense(rawData: unknown) {
     return {
       success: false,
       error:
-        error instanceof Error ? error.message : "Failed to create expense",
+        error instanceof z.ZodError
+          ? "არასწორი მონაცემები"
+          : error instanceof Error
+            ? error.message
+            : "Failed to create expense",
     };
   }
 }
 
 export async function getFounderLoanBalance() {
   try {
+    await requireAdmin();
     const balance = await founderLoanService.getFounderLoanBalance();
     return { success: true, data: balance };
   } catch (error) {
@@ -144,17 +159,26 @@ export async function getFounderLoanBalance() {
 
 export async function repayFounderLoan(amount: number, note?: string) {
   try {
-    await founderLoanService.repayFounderLoan(amount, note);
+    await requireAdmin();
+    const parsedAmount = z.number().positive().finite().parse(amount);
+    const parsedNote = z.string().trim().max(500).optional().parse(note);
+    await founderLoanService.repayFounderLoan(parsedAmount, parsedNote);
 
-    revalidatePath("/expenses");
-    revalidatePath("/finances");
+    revalidatePath("/admin/expenses");
+    revalidatePath("/admin/finances");
+    revalidatePath("/admin/dashboard");
 
     return { success: true };
   } catch (error) {
     console.error("Failed to repay founder loan:", error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : "Failed to repay loan",
+      error:
+        error instanceof z.ZodError
+          ? "თანხა უნდა იყოს 0-ზე მეტი"
+          : error instanceof Error
+            ? error.message
+            : "Failed to repay loan",
     };
   }
 }

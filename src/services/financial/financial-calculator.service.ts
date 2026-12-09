@@ -2,6 +2,12 @@ import { ExpenseRepository } from "@/repositories/expense.repository";
 import { OrderRepository } from "@/repositories/order.repository";
 import { OrderFinancials, PeriodFinancials } from "@/types/financial.types";
 import { ExpenseType } from "@prisma-client";
+import {
+  OrderMoneyFields,
+  orderGrossRevenue,
+  orderProductCost,
+  orderTotalCost,
+} from "@/lib/order-financials";
 
 export class FinancialCalculatorService {
   constructor(
@@ -13,27 +19,17 @@ export class FinancialCalculatorService {
    * Calculate financials for a single order
    * ✅ SINGLE SOURCE OF TRUTH for order calculations
    */
-  calculateOrderFinancials(order: {
-    actualPaidPrice: number | null;
-    expectedPrice: number;
-    productCost: number;
-    quantity: number;
-    shippingFee: number;
-    additionalCosts: number;
-  }): OrderFinancials {
-    const revenue = order.actualPaidPrice ?? order.expectedPrice;
-    const productCost = order.productCost * order.quantity;
-    const shippingFee = order.shippingFee;
-    const additionalCosts = order.additionalCosts;
-    const cogs = productCost + shippingFee + additionalCosts;
+  calculateOrderFinancials(order: OrderMoneyFields): OrderFinancials {
+    const revenue = orderGrossRevenue(order);
+    const cogs = orderTotalCost(order);
     const grossProfit = revenue - cogs;
 
     return {
       revenue,
       cogs,
-      productCost,
-      shippingFee,
-      additionalCosts,
+      productCost: orderProductCost(order),
+      shippingFee: order.shippingFee,
+      additionalCosts: order.additionalCosts,
       grossProfit,
       grossMargin: revenue > 0 ? (grossProfit / revenue) * 100 : 0,
     };
@@ -47,7 +43,7 @@ export class FinancialCalculatorService {
     startDate: Date,
     endDate: Date
   ): Promise<PeriodFinancials> {
-    // Get delivered orders
+    // Orders delivered in the period (by delivery date)
     const orders = await this.orderRepo.findDeliveredInPeriod(
       startDate,
       endDate
@@ -66,7 +62,7 @@ export class FinancialCalculatorService {
       { revenue: 0, cogs: 0, grossProfit: 0 }
     );
 
-    // Get expenses (NOT including shipping/additional from orders)
+    // Expenses booked to the months of this period (NOT including shipping/additional from orders)
     const expenses = await this.expenseRepo.findInPeriod(startDate, endDate);
 
     const marketingExpenses = expenses
