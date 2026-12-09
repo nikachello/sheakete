@@ -1,6 +1,13 @@
 import { OrderStatus } from "@prisma-client";
 import { z } from "zod";
 
+/** Courier pricing inputs shared by create and confirm. */
+export const courierFields = {
+  courierLocationId: z.string().min(1).max(64).optional(),
+  parcelWeightKg: z.number().positive().finite().max(1000).optional(),
+  expressDelivery: z.boolean().optional(),
+};
+
 export const createOrderSchema = z.object({
   customerName: z.string().min(2, "Name too short").max(100),
   customerPhone: z
@@ -8,6 +15,7 @@ export const createOrderSchema = z.object({
     .regex(/^\+995\d{9}$/, "Invalid Georgian phone number"),
   city: z.string().max(100).optional(),
   address: z.string().max(500).optional(),
+  ...courierFields,
   productId: z.string().uuid().nullable().optional(),
   productTitle: z.string().max(200).optional(),
   comboDetails: z.string().max(1000).optional(),
@@ -26,6 +34,7 @@ export const orderDetailsSchema = z.object({
   customerName: z.string().trim().min(2).max(100).optional(),
   city: z.string().trim().max(100).optional(),
   address: z.string().trim().max(500).optional(),
+  ...courierFields,
   productId: z.string().max(128).optional(),
   productTitle: z.string().max(300).optional(),
   comboDetails: z.string().max(1000).optional(),

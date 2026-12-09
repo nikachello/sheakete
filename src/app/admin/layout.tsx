@@ -1,18 +1,14 @@
-"use client";
-import { Sidebar } from "@/components/admin/sidebar/Sidebar";
-import { usePathname } from "next/navigation";
 import React from "react";
+import { AdminShell } from "@/components/admin/AdminShell";
+import { getSettings } from "@/services/settings/settings.service";
+import { DEFAULT_SETTINGS } from "@/lib/settings";
 
-const AdminLayout = ({ children }: { children: React.ReactNode }) => {
-  const path = usePathname();
-  return (
-    <div className="flex min-h-screen bg-zinc-50/50">
-      {path.includes("shesvla") ? "" : <Sidebar />}
-      <div className="flex-1 pt-20 lg:pt-10 px-6 overflow-hidden">
-        {children}
-      </div>
-    </div>
-  );
-};
+// Reads settings from the database: never prerender at build time.
+export const dynamic = "force-dynamic";
 
-export default AdminLayout;
+export default async function AdminLayout({ children }: { children: React.ReactNode }) {
+  // Only the (non-secret) shop name is read here, so this is safe on the login page too.
+  // A database hiccup must not take the whole admin down.
+  const { shopName } = await getSettings().catch(() => DEFAULT_SETTINGS);
+  return <AdminShell shopName={shopName}>{children}</AdminShell>;
+}

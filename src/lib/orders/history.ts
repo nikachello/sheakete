@@ -23,6 +23,8 @@ export const TRACKED_FIELD_LABELS = {
   customerPhone: "ტელეფონი",
   city: "ქალაქი",
   address: "მისამართი",
+  parcelWeightKg: "წონა (კგ)",
+  expressDelivery: "ექსპრესი",
   productId: "პროდუქტის ID",
   productTitle: "პროდუქტი",
   comboDetails: "კომბო",

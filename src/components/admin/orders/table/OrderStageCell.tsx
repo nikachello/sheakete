@@ -178,7 +178,9 @@ export function OrderStageCell({ order }: { order: StageOrder }) {
               <div>
                 <Label>კურიერის საფასური ამ ამანათისთვის</Label>
                 <Input type="number" step="0.01" min={0} value={fee} onChange={(e) => setFee(e.target.value)} />
-                <p className="text-xs text-zinc-500 mt-1">ჩაიწერება ზარალად ამ შეკვეთაზე.</p>
+                <p className="text-xs text-zinc-500 mt-1">
+                  ჩაიწერება ზარალად ამ შეკვეთაზე. უარზე კურიერის საფასური იგივეა, რაც მიწოდებაზე.
+                </p>
               </div>
               {target === "REFUSED" && (
                 <p className="text-xs text-zinc-600 bg-zinc-50 rounded p-2">

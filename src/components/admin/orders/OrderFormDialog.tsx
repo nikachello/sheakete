@@ -23,6 +23,17 @@ import {
 import { createOrder } from "@/actions/admin/orders-actions";
 import { confirmLeadAndCreateOrder } from "@/actions/admin/leads-actions";
 import { getProducts } from "@/actions/admin/products-actions";
+import { getCourierSetup, type CourierSetup } from "@/actions/admin/settings-actions";
+import {
+  ZONE_LABELS,
+  findPlace,
+  parcelWeight,
+  placeLabel,
+  quote,
+  zoneFor,
+} from "@/lib/courier";
+
+const toNum = (s: string) => Number(s.replace(",", "."));
 
 type Product = {
   _id: string;
@@ -110,11 +121,20 @@ export function OrderFormDialog({
   });
   const [errors, setErrors] = useState<FieldError[]>([]);
   const [generalError, setGeneralError] = useState("");
+  const [courier, setCourier] = useState<CourierSetup | null>(null);
+  // Suggested values are derived on every render; typing a value overrides
+  // the suggestion until "by tariff" is clicked again.
+  const [shippingTouched, setShippingTouched] = useState(false);
+  const [weightOverride, setWeightOverride] = useState<string | null>(null);
+  const [express, setExpress] = useState(false);
 
   useEffect(() => {
     if (open) {
       setErrors([]);
       setGeneralError("");
+      getCourierSetup()
+        .then(setCourier)
+        .catch(() => setCourier(null)); // pricing help is a convenience; the form works without it
       getProducts().then((prods) => {
         setProducts(prods);
         // Pre-select product if provided
@@ -149,7 +169,36 @@ export function OrderFormDialog({
     setSelectedCombo("");
     setErrors([]);
     setGeneralError("");
+    setShippingTouched(false);
+    setWeightOverride(null);
+    setExpress(false);
   };
+
+  // ── Delivery pricing (derived) ─────────────────────────────────────────
+  const place = courier ? findPlace(courier.places, formData.city) : null;
+  const zone = place && courier ? zoneFor(place, courier.originMunicipality) : null;
+  const quantityNumber = parseInt(formData.quantity) || 1;
+  const productIdForWeight = selectedProduct?._id || formData.productId;
+  const unitWeight = courier
+    ? courier.productWeights[productIdForWeight] ?? courier.defaultUnitWeightKg
+    : null;
+  const suggestedWeight = unitWeight != null ? parcelWeight(unitWeight, quantityNumber) : null;
+  const weightKg = weightOverride != null ? toNum(weightOverride) : suggestedWeight;
+  const expressOn = express && (place ? place.expressSupported : false);
+  const delivery =
+    zone && courier && weightKg != null && Number.isFinite(weightKg)
+      ? quote(courier.rates, zone, weightKg, expressOn)
+      : null;
+  const fallbackFee =
+    courier && !place && formData.city.trim() && courier.fallbackDeliveryFee > 0
+      ? courier.fallbackDeliveryFee
+      : null;
+  const suggestedFee = delivery?.fee ?? fallbackFee;
+  const shippingFeeValue = shippingTouched
+    ? formData.shippingFee
+    : suggestedFee != null
+      ? String(suggestedFee)
+      : formData.shippingFee;
 
   const handleProductChange = (productId: string) => {
     const product = products.find((p) => p._id === productId) || null;
@@ -196,7 +245,11 @@ export function OrderFormDialog({
     const orderData = {
       customerName: formData.customerName,
       customerPhone: formattedPhone,
-      city: formData.city || undefined,
+      // A recognised place is stored with its canonical label ("village, municipality").
+      city: (place ? placeLabel(place) : formData.city.trim()) || undefined,
+      courierLocationId: place?.id,
+      parcelWeightKg: weightKg != null && Number.isFinite(weightKg) && weightKg > 0 ? weightKg : undefined,
+      expressDelivery: expressOn,
       address: formData.address || undefined,
       productId: selectedProduct?._id || undefined,
       productTitle: selectedProduct?.title || undefined,
@@ -204,7 +257,7 @@ export function OrderFormDialog({
       quantity: parseInt(formData.quantity) || 1,
       expectedPrice: parseFloat(formData.expectedPrice) || 0,
       productCost: parseFloat(formData.productCost) || 0,
-      shippingFee: parseFloat(formData.shippingFee) || 0,
+      shippingFee: parseFloat(shippingFeeValue.replace(",", ".")) || 0,
       additionalCosts: parseFloat(formData.additionalCosts) || 0,
       notes: formData.notes || undefined,
     };
@@ -314,14 +367,25 @@ export function OrderFormDialog({
             />
           </FormField>
 
-          <FormField label="ქალაქი" error={getError("city")}>
+          <FormField label="ქალაქი / სოფელი" error={getError("city")}>
             <Input
               value={formData.city}
-              onChange={(e) =>
-                setFormData((prev) => ({ ...prev, city: e.target.value }))
-              }
-              placeholder="თბილისი"
+              onChange={(e) => setFormData((prev) => ({ ...prev, city: e.target.value }))}
+              placeholder="დაიწყეთ წერა: ბათუმი, ბულვანი..."
+              list="courier-places"
+              autoComplete="off"
             />
+            {/* The courier's own place list: picking from it gives the zone and price. */}
+            <datalist id="courier-places">
+              {courier?.places.map((p) => <option key={p.id} value={placeLabel(p)} />)}
+            </datalist>
+            {courier && formData.city.trim() && (
+              <p className={`text-xs ${place ? "text-muted-foreground" : "text-amber-700"}`}>
+                {place && zone
+                  ? `${ZONE_LABELS[zone]}${place.expressSupported ? "" : " · ექსპრესი მიუწვდომელია"}`
+                  : "კურიერის სიაში ვერ მოიძებნა — აირჩიეთ ჩამონათვალიდან ან საფასური ჩაწერეთ ხელით"}
+              </p>
+            )}
           </FormField>
 
           <FormField label="მისამართი" error={getError("address")}>
@@ -455,6 +519,37 @@ export function OrderFormDialog({
               </p>
             </FormField>
 
+            <FormField label="ამანათის წონა (კგ)" error={getError("parcelWeightKg")}>
+              <div className="flex items-center gap-3">
+                <Input
+                  className="w-28"
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  value={weightOverride ?? (suggestedWeight != null ? String(suggestedWeight) : "")}
+                  onChange={(e) => setWeightOverride(e.target.value)}
+                />
+                <label className={`flex items-center gap-1.5 text-sm ${place && !place.expressSupported ? "opacity-50" : ""}`}>
+                  <input
+                    type="checkbox"
+                    checked={expressOn}
+                    disabled={!place || !place.expressSupported}
+                    onChange={(e) => setExpress(e.target.checked)}
+                  />
+                  ⚡ ექსპრესი
+                </label>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {weightOverride != null ? (
+                  <button type="button" className="underline" onClick={() => setWeightOverride(null)}>
+                    ↺ პროდუქტის წონით ({suggestedWeight ?? "?"} კგ)
+                  </button>
+                ) : unitWeight != null ? (
+                  `${unitWeight} კგ × ${quantityNumber}`
+                ) : null}
+              </p>
+            </FormField>
+
             <FormField
               label="მიწოდების საფასური"
               error={getError("shippingFee")}
@@ -463,14 +558,39 @@ export function OrderFormDialog({
                 type="number"
                 step="0.01"
                 placeholder="0.00"
-                value={formData.shippingFee}
-                onChange={(e) =>
+                value={shippingFeeValue}
+                onChange={(e) => {
+                  setShippingTouched(true);
                   setFormData((prev) => ({
                     ...prev,
                     shippingFee: e.target.value,
-                  }))
-                }
+                  }));
+                }}
               />
+              <p className="text-xs text-muted-foreground">
+                {delivery
+                  ? `ტარიფი: ${ZONE_LABELS[delivery.zone]} · ${delivery.minKg}–${delivery.maxKg} კგ · ${delivery.express ? "ექსპრესი" : "სტანდარტი"} → ${delivery.fee.toFixed(2)} ₾`
+                  : zone && weightKg != null
+                    ? "წონა აღემატება ტარიფის ზღვარს — ჩაწერეთ ხელით"
+                    : fallbackFee != null
+                      ? `ადგილი სიაში არ არის — ნაგულისხმევი საფასური ${fallbackFee.toFixed(2)} ₾`
+                      : null}
+                {shippingTouched && suggestedFee != null && (
+                  <>
+                    {" · "}
+                    <button
+                      type="button"
+                      className="underline"
+                      onClick={() => {
+                        setShippingTouched(false);
+                        setFormData((prev) => ({ ...prev, shippingFee: "" }));
+                      }}
+                    >
+                      ↺ ტარიფით
+                    </button>
+                  </>
+                )}
+              </p>
             </FormField>
 
             <FormField

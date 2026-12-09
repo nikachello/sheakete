@@ -2,6 +2,7 @@ import { ExpenseRepository } from "@/repositories/expense.repository";
 import { OrderRepository } from "@/repositories/order.repository";
 import { OrderFinancials, PeriodFinancials } from "@/types/financial.types";
 import { ExpenseType } from "@prisma-client";
+import { getSettings } from "@/services/settings/settings.service";
 import {
   OrderMoneyFields,
   failedDeliveryCost,
@@ -13,7 +14,10 @@ import {
 export class FinancialCalculatorService {
   constructor(
     private orderRepo: OrderRepository,
-    private expenseRepo: ExpenseRepository
+    private expenseRepo: ExpenseRepository,
+    /** Injected so the calculator stays testable without a database. */
+    private getTurnoverTaxRate: () => Promise<number> = async () =>
+      (await getSettings()).turnoverTaxRate
   ) {}
 
   /**
@@ -75,12 +79,23 @@ export class FinancialCalculatorService {
       .filter((e) => !e.isVirtual && e.type === ExpenseType.MARKETING)
       .reduce((sum, e) => sum + e.amount, 0);
 
+    // Turnover tax is accrued on the period's revenue. When it is tracked, TAX
+    // expenses are payments of that accrual, so they are not counted again.
+    const turnoverTaxRate = await this.getTurnoverTaxRate();
+    const taxTracked = turnoverTaxRate > 0;
+    const turnoverTax = taxTracked ? (orderTotals.revenue * turnoverTaxRate) / 100 : 0;
+
     const operatingExpenses = expenses
-      .filter((e) => !e.isVirtual && e.type !== ExpenseType.MARKETING)
+      .filter(
+        (e) =>
+          !e.isVirtual &&
+          e.type !== ExpenseType.MARKETING &&
+          !(taxTracked && e.type === ExpenseType.TAX)
+      )
       .reduce((sum, e) => sum + e.amount, 0);
 
     const totalOpEx = marketingExpenses + operatingExpenses;
-    const netProfit = orderTotals.grossProfit - totalOpEx;
+    const netProfit = orderTotals.grossProfit - totalOpEx - turnoverTax;
 
     return {
       totalRevenue: orderTotals.revenue,
@@ -95,6 +110,8 @@ export class FinancialCalculatorService {
       marketingExpenses,
       operatingExpenses,
       totalOpEx,
+      turnoverTax,
+      turnoverTaxRate,
       netProfit,
       netMargin:
         orderTotals.revenue > 0 ? (netProfit / orderTotals.revenue) * 100 : 0,

@@ -10,6 +10,7 @@ import {
   Menu,
   Activity,
   LogOut,
+  Settings,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { logoutAdmin } from "@/actions/admin/auth-actions";
@@ -19,16 +20,17 @@ const menuItems = [
   { label: "Analytics", icon: Activity, href: "/admin/analytics" },
   { label: "Meta tracking", icon: Activity, href: "/admin/tracking" },
   { label: "მთავარი", icon: LayoutDashboard, href: "/admin/dashboard" },
-  { label: "ლიდები", icon: Users, href: "/admin/leads", badge: 5 },
+  { label: "ლიდები", icon: Users, href: "/admin/leads" },
   { label: "შეკვეთები", icon: ShoppingCart, href: "/admin/orders" },
   { label: "ჩარიცხვები", icon: ShoppingCart, href: "/admin/remittances" },
   { label: "მარაგები", icon: Package, href: "/admin/stocks" },
   { label: "ფინანსები", icon: Package, href: "/admin/finances" },
   { label: "ხარჯები", icon: Package, href: "/admin/expenses" },
-];
+  { label: "პარამეტრები", icon: Settings, href: "/admin/settings" },
+] as { label: string; icon: typeof Activity; href: string; badge?: number }[];
 
 // Reusable Navigation Content
-const SidebarContent = () => {
+const SidebarContent = ({ shopName }: { shopName: string }) => {
   const pathname = usePathname();
 
   return (
@@ -40,7 +42,7 @@ const SidebarContent = () => {
             <div className="size-2 bg-white rotate-45" />
           </div>
           <span className="font-bold text-sm tracking-tight text-zinc-900 uppercase">
-            Sheakete
+            {shopName}
           </span>
         </div>
       </div>
@@ -81,20 +83,9 @@ const SidebarContent = () => {
         </div>
       </div>
 
-      {/* Profile */}
+      {/* Session (single owner login until personal accounts exist) */}
       <div className="p-4 border-t border-zinc-100">
-        <div className="flex items-center gap-3 px-3 py-2 bg-zinc-50 rounded-lg border border-zinc-200">
-          <div className="size-8 rounded-full bg-zinc-200 flex-shrink-0" />
-          <div className="flex flex-col min-w-0">
-            <span className="text-xs font-bold text-zinc-900 truncate">
-              Admin User
-            </span>
-            <span className="text-[10px] text-zinc-400 truncate">
-              admin@crm.ge
-            </span>
-          </div>
-        </div>
-        <form action={logoutAdmin} className="mt-2">
+        <form action={logoutAdmin}>
           <button
             type="submit"
             className="flex w-full items-center gap-2 px-3 py-2 text-xs text-zinc-500 hover:text-zinc-900 rounded-md hover:bg-zinc-50"
@@ -108,7 +99,7 @@ const SidebarContent = () => {
   );
 };
 
-export const Sidebar = () => {
+export const Sidebar = ({ shopName }: { shopName: string }) => {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -133,14 +124,14 @@ export const Sidebar = () => {
           />
           {/* Drawer Content */}
           <div className="fixed inset-y-0 left-0 w-64 bg-white shadow-xl animate-in slide-in-from-left duration-300">
-            <SidebarContent />
+            <SidebarContent shopName={shopName} />
           </div>
         </div>
       )}
 
       {/* DESKTOP SIDEBAR (Hidden on mobile, visible on lg+) */}
       <aside className="hidden lg:flex flex-col h-screen w-64 sticky top-0 border-r border-zinc-200 shrink-0">
-        <SidebarContent />
+        <SidebarContent shopName={shopName} />
       </aside>
     </>
   );

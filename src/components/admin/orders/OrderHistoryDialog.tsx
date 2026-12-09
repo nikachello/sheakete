@@ -25,7 +25,8 @@ const when = (iso: string) =>
     day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
   });
 
-const show = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : String(v));
+const show = (v: unknown) =>
+  v === null || v === undefined || v === "" ? "—" : typeof v === "boolean" ? (v ? "კი" : "არა") : String(v);
 
 function StagePill({ status }: { status: OrderHistoryEntry["toStatus"] }) {
   if (!status) return null;

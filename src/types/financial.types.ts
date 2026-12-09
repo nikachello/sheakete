@@ -19,6 +19,9 @@ export interface PeriodFinancials {
   marketingExpenses: number;
   operatingExpenses: number;
   totalOpEx: number;
+  /** Accrued turnover tax (0 when the rate setting is 0). */
+  turnoverTax: number;
+  turnoverTaxRate: number;
   netProfit: number;
   netMargin: number;
   roas: number;

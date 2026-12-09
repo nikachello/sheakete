@@ -256,6 +256,16 @@ export default async function FinancialsPage() {
                 -{formatCurrency(current.operatingExpenses)}
               </span>
             </div>
+            {current.turnoverTaxRate > 0 && (
+              <div className="flex justify-between items-center">
+                <span className="text-sm font-medium">
+                  ბრუნვის გადასახადი ({current.turnoverTaxRate}%)
+                </span>
+                <span className="text-sm font-bold text-red-500">
+                  -{formatCurrency(current.turnoverTax)}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between items-center pt-2 border-t">
               <span className="font-medium">წმინდა მოგება</span>
               <span
@@ -315,6 +325,16 @@ export default async function FinancialsPage() {
                 -{formatCurrency(previous.operatingExpenses)}
               </span>
             </div>
+            {previous.turnoverTaxRate > 0 && (
+              <div className="flex justify-between items-center">
+                <span className="text-sm font-medium">
+                  ბრუნვის გადასახადი ({previous.turnoverTaxRate}%)
+                </span>
+                <span className="text-sm font-bold text-red-500">
+                  -{formatCurrency(previous.turnoverTax)}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between items-center pt-2 border-t">
               <span className="font-medium">წმინდა მოგება</span>
               <span

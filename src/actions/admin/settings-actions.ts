@@ -1,0 +1,124 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { CourierZone } from "@prisma-client";
+import { requireAdmin } from "@/lib/admin-auth";
+import type { Settings } from "@/lib/settings";
+import type { CourierPlace, CourierRateRow } from "@/lib/courier";
+import { getSettings, saveSettings as saveSettingsRows } from "@/services/settings/settings.service";
+import {
+  listActivePlaces,
+  listProductWeights,
+  listRates,
+  replaceRates,
+  saveProductWeight as saveProductWeightRow,
+  syncPlaces,
+  SyncRefusedError,
+} from "@/services/settings/courier.service";
+
+type Result<T = undefined> = { success: true; data?: T } | { success: false; error: string };
+
+function fail(error: unknown, fallback: string): { success: false; error: string } {
+  console.error(fallback, error);
+  if (error instanceof z.ZodError) return { success: false, error: "არასწორი მნიშვნელობა" };
+  if (error instanceof SyncRefusedError) return { success: false, error: error.message };
+  return { success: false, error: fallback };
+}
+
+function revalidateSettings() {
+  // The shop name is in the admin layout; tax shows on finances/dashboard.
+  revalidatePath("/admin", "layout");
+}
+
+export type CourierSetup = {
+  places: CourierPlace[];
+  rates: CourierRateRow[];
+  productWeights: Record<string, number>;
+  originMunicipality: string;
+  defaultUnitWeightKg: number;
+  fallbackDeliveryFee: number;
+};
+
+/** Everything the order form needs to price delivery. */
+export async function getCourierSetup(): Promise<CourierSetup> {
+  await requireAdmin();
+  const [places, rates, productWeights, settings] = await Promise.all([
+    listActivePlaces(), listRates(), listProductWeights(), getSettings(),
+  ]);
+  return {
+    places, rates, productWeights,
+    originMunicipality: settings.originMunicipality,
+    defaultUnitWeightKg: settings.defaultUnitWeightKg,
+    fallbackDeliveryFee: settings.fallbackDeliveryFee,
+  };
+}
+
+export async function saveSettings(patch: Partial<Settings>): Promise<Result> {
+  try {
+    await requireAdmin();
+    await saveSettingsRows(patch);
+    revalidateSettings();
+    return { success: true };
+  } catch (e) {
+    return fail(e, "პარამეტრები ვერ შეინახა");
+  }
+}
+
+const fee = z.number().finite().nonnegative().max(10_000);
+const ratesInput = z
+  .array(
+    z.object({
+      zone: z.enum(CourierZone),
+      maxWeightKg: z.number().finite().positive().max(1000),
+      standardFee: fee,
+      expressFee: fee,
+    }),
+  )
+  .min(1)
+  .max(500)
+  .refine(
+    (rows) => new Set(rows.map((r) => `${r.zone}|${r.maxWeightKg}`)).size === rows.length,
+    "ერთი და იგივე წონის ზღვარი ზონაში ორჯერ არის",
+  );
+
+export async function saveCourierRates(raw: unknown): Promise<Result> {
+  try {
+    await requireAdmin();
+    const parsed = ratesInput.safeParse(raw);
+    if (!parsed.success) {
+      return { success: false, error: parsed.error.issues[0]?.message ?? "არასწორი ტარიფები" };
+    }
+    await replaceRates(parsed.data);
+    revalidateSettings();
+    return { success: true };
+  } catch (e) {
+    return fail(e, "ტარიფები ვერ შეინახა");
+  }
+}
+
+export async function syncCourierPlaces(): Promise<Result<{ received: number; active: number }>> {
+  try {
+    await requireAdmin();
+    const { courierPlacesUrl } = await getSettings();
+    const data = await syncPlaces(courierPlacesUrl);
+    revalidateSettings();
+    return { success: true, data };
+  } catch (e) {
+    return fail(e, "კურიერის სიის განახლება ვერ მოხერხდა");
+  }
+}
+
+export async function saveProductWeight(productId: string, weightKg: number | null): Promise<Result> {
+  try {
+    await requireAdmin();
+    await saveProductWeightRow(
+      z.string().min(1).max(128).parse(productId),
+      z.number().finite().positive().max(100).nullable().parse(weightKg),
+    );
+    revalidateSettings();
+    return { success: true };
+  } catch (e) {
+    return fail(e, "წონა ვერ შეინახა");
+  }
+}

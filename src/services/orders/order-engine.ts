@@ -28,6 +28,9 @@ export interface OrderDetailsInput {
   customerPhone?: string;
   city?: string;
   address?: string;
+  courierLocationId?: string;
+  parcelWeightKg?: number;
+  expressDelivery?: boolean;
   productId?: string;
   productTitle?: string;
   comboDetails?: string;

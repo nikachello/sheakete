@@ -8,6 +8,7 @@ import { confirmLead as confirmLeadTransition } from "@/services/analytics/confi
 import { changeStage, type StageChange } from "@/services/orders/order-engine";
 import { recordOrderEvent } from "@/services/orders/order-history";
 import { diffFields } from "@/lib/orders/history";
+import { courierFields } from "@/validations/order.validation";
 import { scheduleConversions } from "@/lib/meta/outbox";
 import { normalizePhone } from "@/lib/meta/payload";
 import { z } from "zod";
@@ -353,6 +354,9 @@ export async function confirmLeadAndCreateOrder(
   data: {
     city?: string;
     address?: string;
+    courierLocationId?: string;
+    parcelWeightKg?: number;
+    expressDelivery?: boolean;
     productTitle?: string;
     productId?: string;
     expectedPrice?: number;
@@ -388,6 +392,7 @@ async function confirmLeadAndCreateOrderUnsafe(
   const input = z.object({
     city: z.string().trim().max(100).optional(),
     address: z.string().trim().max(500).optional(),
+    ...courierFields,
     productTitle: z.string().max(300).optional(),
     productId: z.string().max(128).optional(),
     expectedPrice: z.number().positive().finite().optional(),

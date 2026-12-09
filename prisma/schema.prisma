@@ -177,6 +177,11 @@ model Order {
   customerPhone   String
   city            String?
   address         String?
+  // Courier pricing inputs (null on older / free-text orders).
+  courierLocationId String?
+  courierLocation   CourierLocation? @relation(fields: [courierLocationId], references: [id], onDelete: SetNull)
+  parcelWeightKg    Float?
+  expressDelivery   Boolean          @default(false)
 
   productId       String?
   productTitle    String?
@@ -216,6 +221,59 @@ model Order {
   @@index([createdAt])
   @@index([deliveredAt])
   @@index([analyticsSessionId])
+}
+
+// Shop-level settings as key/value rows. Keys, types and defaults are defined
+// in src/lib/settings.ts; unknown or invalid rows fall back to the default.
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+// Courier price zones, relative to the shop's origin municipality (a setting).
+enum CourierZone {
+  SAME_CITY         // the origin city itself
+  LOCAL_VILLAGE     // other places in the origin municipality
+  OTHER_CITY
+  OTHER_VILLAGE
+  MOUNTAIN_CITY
+  MOUNTAIN_VILLAGE
+}
+
+// The courier's price grid: one row per zone × weight bracket.
+// A bracket covers (previous bracket's maxWeightKg, maxWeightKg].
+model CourierRate {
+  id          String      @id @default(uuid())
+  zone        CourierZone
+  maxWeightKg Float
+  standardFee Float
+  expressFee  Float
+  updatedAt   DateTime    @updatedAt
+
+  @@unique([zone, maxWeightKg])
+}
+
+// Delivery places as the courier lists them, synced from their public list.
+// Never deleted (orders point at them); gone or hidden places become inactive.
+model CourierLocation {
+  id               String   @id     // the courier's own id
+  municipality     String           // "city" in the courier's data
+  name             String           // the place itself (city, district or village)
+  districtType     Int              // courier place type, mapped to a zone in src/lib/courier.ts
+  expressSupported Boolean
+  active           Boolean  @default(true)
+  syncedAt         DateTime
+  orders           Order[]
+
+  @@index([name])
+}
+
+// Packed weight of one unit of a product (products live in Sanity).
+model ProductWeight {
+  productId String   @id
+  weightKg  Float
+  updatedAt DateTime @updatedAt
 }
 
 enum OrderEventKind {
