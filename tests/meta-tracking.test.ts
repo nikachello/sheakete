@@ -123,25 +123,34 @@ test("public input rejects missing identity and does not accept browser-supplied
 test("concurrent/repeated confirmations enqueue one purchase with the first confirmed value", async () => {
   let isLead = true;
   const events: unknown[] = [];
+  const updatedAt = new Date();
+  const stored = () => ({
+    ...order, notes: null, followUpAt: null, previousStatus: null, updatedAt,
+    status: isLead ? "PENDING" : "CONFIRMED", type: isLead ? "LEAD" : "ORDER",
+  });
+  let loads = 0;
   const tx = {
     order: {
+      // Both concurrent calls read the lead before either writes.
+      findUnique: async () => { loads++; await new Promise((r) => setImmediate(r)); return stored(); },
       updateMany: async () => {
         if (!isLead) return { count: 0 };
         isLead = false;
         return { count: 1 };
       },
-      findUniqueOrThrow: async () => order,
+      findUniqueOrThrow: async () => stored(),
     },
     metaConversionEvent: { upsert: async (args: unknown) => { events.push(args); } },
-    // Untracked product: no Stock row, so no reservation is made.
-    stockMovement: { findUnique: async () => null },
+    // Untracked product: no Stock row, so no stock movements are made.
+    stockMovement: { findMany: async () => [] },
     stock: { findUnique: async () => null },
-    $executeRaw: async () => 0,
   } as unknown as Prisma.TransactionClient;
   const result = await Promise.all([confirmLead(tx, order.id), confirmLead(tx, order.id)]);
   assert.deepEqual(result.sort(), [false, true]);
+  assert.equal(loads, 2);
   assert.equal(events.length, 1);
   assert.equal(await confirmLead(tx, order.id), false);
+  assert.equal(events.length, 1);
 });
 
 test("browser tracking starts automatically, preserves attribution, and respects opt-outs", async (t) => {

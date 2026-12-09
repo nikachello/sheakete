@@ -1,7 +1,7 @@
 "use client";
 
 import { createColumnHelper, ColumnDef, FilterFn } from "@tanstack/react-table";
-import { EditableOrderStatusCell } from "./EditableOrderStatusCell";
+import { OrderStageCell } from "./OrderStageCell";
 import {
   Order,
   PaymentStatus,
@@ -148,9 +148,7 @@ export const orderColumnsEnhanced = [
 
   columnHelper.accessor("status", {
     header: "სტატუსი",
-    cell: ({ row, getValue }) => (
-      <EditableOrderStatusCell orderId={row.original.id} value={getValue()} />
-    ),
+    cell: ({ row }) => <OrderStageCell order={row.original} />,
     enableColumnFilter: true,
     enableSorting: true,
     size: 130,

@@ -2,19 +2,21 @@
 
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/admin-auth";
-import { stockManager } from "@/services/inventory/stock-manager.service";
+import { scheduleConversions } from "@/lib/meta/outbox";
+import {
+  changeStage,
+  syncOrderStock,
+  undoStage,
+} from "@/services/orders/order-engine";
 import {
   createOrderSchema,
-  updateOrderStatusSchema,
+  stageChangeSchema,
 } from "@/validations/order.validation";
-import { ORDER_STATUS_TRANSITIONS } from "@/utils/orders/order-status";
 import { revalidatePath } from "next/cache";
 import {
-  BankTransactionType,
   OrderStatus,
   OrderType,
   PaymentStatus,
-  Prisma,
 } from "@prisma-client";
 import z from "zod";
 
@@ -23,15 +25,28 @@ type FieldError = {
   message: string;
 };
 
+type ActionResult = { success: true } | { success: false; error: string };
+
+function revalidateOrders() {
+  revalidatePath("/admin/orders");
+  revalidatePath("/admin/leads");
+  revalidatePath("/admin/dashboard");
+  revalidatePath("/admin/stocks");
+  revalidatePath("/admin/finances");
+  revalidatePath("/admin/remittances");
+}
+
+function errorMessage(error: unknown, fallback: string) {
+  if (error instanceof z.ZodError) return "არასწორი მონაცემები";
+  return error instanceof Error ? error.message : fallback;
+}
+
 export async function createOrder(rawData: unknown) {
   try {
     await requireAdmin();
-    // Validate input with Zod
     const data = createOrderSchema.parse(rawData);
 
-    // Execute in transaction
     const order = await prisma.$transaction(async (tx) => {
-      // Create order
       const newOrder = await tx.order.create({
         data: {
           customerName: data.customerName,
@@ -52,168 +67,58 @@ export async function createOrder(rawData: unknown) {
           paymentStatus: PaymentStatus.AWAITING_COLLECTION,
         },
       });
-
-      // Reserve tracked stock (untracked products are skipped)
-      if (data.productId && data.productTitle) {
-        await stockManager.reserveStock(
-          data.productId,
-          data.productTitle,
-          data.quantity,
-          newOrder.id,
-          tx
-        );
-      }
-
+      // Same stock rule as every other confirmation (reserves tracked stock).
+      await syncOrderStock(tx, newOrder);
       return newOrder;
     });
 
-    revalidatePath("/admin/orders");
-    revalidatePath("/admin/dashboard");
-    revalidatePath("/admin/stocks");
-
+    revalidateOrders();
     return { success: true, order };
   } catch (error) {
     console.error("Failed to create order:", error);
 
-    // Handle Zod validation errors
     if (error instanceof z.ZodError) {
       const fieldErrors: FieldError[] = error.issues.map((err) => ({
         field: err.path.join("."),
         message: err.message,
       }));
-
-      return {
-        success: false,
-        errors: fieldErrors,
-      };
+      return { success: false, errors: fieldErrors };
     }
 
-    // Handle other errors
-    if (error instanceof Error) {
-      return {
-        success: false,
-        error: error.message,
-      };
-    }
-
-    return {
-      success: false,
-      error: "Failed to create order",
-    };
+    return { success: false, error: errorMessage(error, "Failed to create order") };
   }
 }
 
-export async function updateOrderStatus(
+/** Move an order (or lead) to another stage through the order engine. */
+export async function changeOrderStage(
   orderId: string,
-  newStatus: OrderStatus
-) {
+  rawChange: unknown
+): Promise<ActionResult> {
   try {
     await requireAdmin();
-    updateOrderStatusSchema.parse({ orderId, newStatus });
-
-    // Status change and stock movements commit or fail together.
-    await prisma.$transaction(async (tx) => {
-      const order = await tx.order.findUnique({ where: { id: orderId } });
-
-      if (!order) {
-        throw new Error("Order not found");
-      }
-
-      if (order.type !== OrderType.ORDER) {
-        throw new Error("Cannot update status of a lead");
-      }
-
-      if (!ORDER_STATUS_TRANSITIONS[order.status].includes(newStatus)) {
-        throw new Error(
-          `სტატუსის შეცვლა ${order.status} → ${newStatus} დაუშვებელია`
-        );
-      }
-
-      const now = new Date();
-      const data: Prisma.OrderUpdateManyMutationInput = { status: newStatus };
-
-      if (newStatus === OrderStatus.DELIVERED) {
-        // cashCollected = gross paid by customer; actualPaidPrice = net the courier remits.
-        data.deliveredAt = now;
-        data.paymentStatus = PaymentStatus.COLLECTED;
-        data.cashCollected = order.expectedPrice;
-        data.actualPaidPrice =
-          order.expectedPrice -
-          (order.shippingFee || 0) -
-          (order.additionalCosts || 0);
-      }
-
-      if (newStatus === OrderStatus.RETURNED) {
-        data.returnedAt = now;
-      }
-
-      // Compare-and-set: a concurrent change to this order makes this one fail
-      // instead of applying stock movements twice.
-      const changed = await tx.order.updateMany({
-        where: { id: orderId, status: order.status },
-        data,
-      });
-      if (!changed.count) {
-        throw new Error("შეკვეთა შეიცვალა სხვა მოქმედებით. განაახლეთ გვერდი.");
-      }
-
-      if (newStatus === OrderStatus.CANCELLED) {
-        await stockManager.cancelReservation(orderId, tx);
-      }
-
-      // Returned after the customer paid: the company refunds them from the
-      // bank account. The courier's remittance is unaffected (they still owe
-      // the collected cash). Refused-at-door returns (SHIPPED → RETURNED) were
-      // never paid, so nothing is refunded. orderId is unique: one refund max.
-      if (
-        newStatus === OrderStatus.RETURNED &&
-        order.status === OrderStatus.DELIVERED
-      ) {
-        const refundAmount = order.cashCollected ?? order.expectedPrice;
-        if (refundAmount > 0) {
-          await tx.bankTransaction.create({
-            data: {
-              amount: refundAmount,
-              type: BankTransactionType.OUT,
-              orderId,
-              note: `თანხის დაბრუნება მომხმარებელს: ${order.customerName} (${order.productTitle ?? "შეკვეთა"})`,
-            },
-          });
-        }
-      }
-
-      if (order.productId && order.productTitle) {
-        if (newStatus === OrderStatus.SHIPPED) {
-          await stockManager.shipStock(
-            order.productId,
-            order.productTitle,
-            order.quantity,
-            orderId,
-            tx
-          );
-        } else if (newStatus === OrderStatus.RETURNED) {
-          await stockManager.processReturn(
-            order.productId,
-            order.productTitle,
-            orderId,
-            tx
-          );
-        }
-      }
-    });
-
-    revalidatePath("/admin/orders");
-    revalidatePath("/admin/dashboard");
-    revalidatePath("/admin/stocks");
-    revalidatePath("/admin/finances");
-
+    z.string().uuid().parse(orderId);
+    const change = stageChangeSchema.parse(rawChange);
+    await prisma.$transaction((tx) => changeStage(tx, orderId, change));
+    if (change.to === OrderStatus.CONFIRMED) scheduleConversions(orderId);
+    revalidateOrders();
     return { success: true };
   } catch (error) {
-    console.error("Failed to update order status:", error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to update status",
-    };
+    console.error("Failed to change order stage:", error);
+    return { success: false, error: errorMessage(error, "სტატუსი ვერ შეიცვალა") };
+  }
+}
+
+/** Undo the last stage change, reversing its stock and money effects. */
+export async function undoOrderStage(orderId: string): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+    z.string().uuid().parse(orderId);
+    await prisma.$transaction((tx) => undoStage(tx, orderId));
+    revalidateOrders();
+    return { success: true };
+  } catch (error) {
+    console.error("Failed to undo order stage:", error);
+    return { success: false, error: errorMessage(error, "უკან დაბრუნება ვერ მოხერხდა") };
   }
 }
 

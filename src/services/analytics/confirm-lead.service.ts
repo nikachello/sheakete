@@ -1,25 +1,26 @@
 import { Prisma } from "@prisma-client";
-import { enqueueConversion } from "@/lib/meta/outbox";
-import { stockManager } from "@/services/inventory/stock-manager.service";
+import {
+  changeStage,
+  StageConflictError,
+  StageNotAllowedError,
+  type OrderDetailsInput,
+} from "@/services/orders/order-engine";
 
+/**
+ * Confirms a lead through the order engine. Returns false when it is no longer
+ * confirmable (already confirmed, or changed concurrently) instead of throwing,
+ * so repeated/bulk confirmations are safe. Other problems (e.g. no stock) throw.
+ */
 export async function confirmLead(
   tx: Prisma.TransactionClient,
   id: string,
-  data: Prisma.OrderUpdateManyMutationInput = {},
+  details?: OrderDetailsInput,
 ) {
-  // Compare-and-set locks the transition. Concurrent confirmations cannot create two purchases.
-  const changed = await tx.order.updateMany({
-    where: { id, type: "LEAD" },
-    data: { ...data, type: "ORDER", status: "CONFIRMED" },
-  });
-  if (!changed.count) return false;
-  const order = await tx.order.findUniqueOrThrow({ where: { id } });
-  // Same stock rule as manually created orders: reserve tracked stock now so
-  // shipping later converts a real reservation into a sale.
-  if (order.productId && order.productTitle) {
-    await stockManager.reserveStock(order.productId, order.productTitle, order.quantity, order.id, tx);
+  try {
+    await changeStage(tx, id, { to: "CONFIRMED", details });
+    return true;
+  } catch (error) {
+    if (error instanceof StageConflictError || error instanceof StageNotAllowedError) return false;
+    throw error;
   }
-  const occurredAt = new Date();
-  await enqueueConversion(tx, order, "Purchase", occurredAt);
-  return true;
 }

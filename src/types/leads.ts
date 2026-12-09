@@ -16,6 +16,8 @@ export interface Lead {
   status: OrderStatus;
   paymentStatus: PaymentStatus;
   notes?: string | null;
+  /** When to call back (set while status is CALLBACK). */
+  followUpAt?: Date | null;
 }
 
 export type { CreateLeadInput } from "@/validations/lead.validation";

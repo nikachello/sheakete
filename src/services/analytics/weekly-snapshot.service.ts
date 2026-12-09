@@ -60,7 +60,10 @@ export class WeeklySnapshotService {
       select: { status: true },
     });
 
-    const returned = orders.filter((o) => o.status === OrderStatus.RETURNED);
+    // Refused-at-door parcels count as returns for the return rate.
+    const returned = orders.filter(
+      (o) => o.status === OrderStatus.RETURNED || o.status === OrderStatus.REFUSED
+    );
     const cancelled = orders.filter((o) => o.status === OrderStatus.CANCELLED);
     const deliveredCohort = orders.filter(
       (o) => o.status === OrderStatus.DELIVERED
@@ -83,6 +86,7 @@ export class WeeklySnapshotService {
         shippingFee: true,
         additionalCosts: true,
         quantity: true,
+        deliveredQuantity: true,
       },
     });
 

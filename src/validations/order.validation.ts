@@ -19,10 +19,39 @@ export const createOrderSchema = z.object({
   notes: z.string().max(2000).optional(),
 });
 
-export const updateOrderStatusSchema = z.object({
-  orderId: z.string().uuid(),
-  newStatus: z.nativeEnum(OrderStatus),
+const note = z.string().trim().max(2000).optional();
+const money = z.number().nonnegative().finite();
+
+export const orderDetailsSchema = z.object({
+  customerName: z.string().trim().min(2).max(100).optional(),
+  city: z.string().trim().max(100).optional(),
+  address: z.string().trim().max(500).optional(),
+  productId: z.string().max(128).optional(),
+  productTitle: z.string().max(300).optional(),
+  comboDetails: z.string().max(1000).optional(),
+  quantity: z.number().int().positive().max(1000).optional(),
+  expectedPrice: z.number().positive().finite().optional(),
+  productCost: money.optional(),
+  shippingFee: money.optional(),
+  additionalCosts: money.optional(),
+  notes: z.string().max(2000).optional(),
 });
 
+/** Mirrors StageChange in the order engine. */
+export const stageChangeSchema = z.discriminatedUnion("to", [
+  z.object({ to: z.literal(OrderStatus.NO_ANSWER), note }),
+  z.object({ to: z.literal(OrderStatus.CALLBACK), followUpAt: z.coerce.date(), note }),
+  z.object({ to: z.literal(OrderStatus.CANCELLED), reason: note }),
+  z.object({ to: z.literal(OrderStatus.CONFIRMED), details: orderDetailsSchema.optional() }),
+  z.object({ to: z.literal(OrderStatus.SHIPPED) }),
+  z.object({
+    to: z.literal(OrderStatus.DELIVERED),
+    deliveredQuantity: z.number().int().positive().max(1000).optional(),
+    cashCollected: money.optional(),
+  }),
+  z.object({ to: z.literal(OrderStatus.REFUSED), returnFee: money }),
+  z.object({ to: z.literal(OrderStatus.RETURNED), returnFee: money.optional() }),
+]);
+
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
-export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
+export type StageChangeInput = z.infer<typeof stageChangeSchema>;

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { OrderStatus, OrderType, Prisma } from "@prisma-client";
 import { requireAdmin } from "@/lib/admin-auth";
 import { confirmLead as confirmLeadTransition } from "@/services/analytics/confirm-lead.service";
+import { changeStage, type StageChange } from "@/services/orders/order-engine";
 import { scheduleConversions } from "@/lib/meta/outbox";
 import { normalizePhone } from "@/lib/meta/payload";
 import { z } from "zod";
@@ -47,7 +48,10 @@ export const getLeadsStats = async () => {
       where: { type: OrderType.LEAD, status: OrderStatus.PENDING },
     }),
     prisma.order.count({
-      where: { type: OrderType.LEAD, status: OrderStatus.NO_ANSWER },
+      where: {
+        type: OrderType.LEAD,
+        status: { in: [OrderStatus.NO_ANSWER, OrderStatus.CALLBACK] },
+      },
     }),
     prisma.order.count({
       where: { ...incomingLead, createdAt: { gte: today } },
@@ -160,26 +164,13 @@ export async function confirmLead(id: string) {
   }
 }
 
-async function setLeadStatus(
-  id: string,
-  status: OrderStatus,
-  noteLine: string | undefined
-) {
+async function moveLead(id: string, change: StageChange) {
   return prisma.$transaction(async (tx) => {
-    const lead = await tx.order.findUnique({ where: { id } });
+    const lead = await tx.order.findUnique({ where: { id }, select: { type: true } });
     if (!lead || lead.type !== OrderType.LEAD) {
       throw new Error("ლიდი ვერ მოიძებნა (შესაძლოა უკვე შეკვეთაა)");
     }
-    const changed = await tx.order.updateMany({
-      // Only while it is still a lead: a concurrent confirmation wins.
-      where: { id, type: OrderType.LEAD },
-      data: {
-        status,
-        notes: noteLine ? `${noteLine}\n\n${lead.notes || ""}` : lead.notes,
-      },
-    });
-    if (!changed.count) throw new Error("ლიდი უკვე შეიცვალა");
-    return tx.order.findUniqueOrThrow({ where: { id } });
+    return changeStage(tx, id, change);
   });
 }
 
@@ -190,17 +181,15 @@ export async function cancelLead(id: string, reason?: string) {
   try {
     await requireAdmin();
     leadId.parse(id);
-    const note = optionalNote.parse(reason);
-    const updatedOrder = await setLeadStatus(
-      id,
-      OrderStatus.CANCELLED,
-      note ? `გაუქმების მიზეზი: ${note}` : undefined
-    );
+    const updatedOrder = await moveLead(id, {
+      to: OrderStatus.CANCELLED,
+      reason: optionalNote.parse(reason),
+    });
     revalidateLeads();
     return { success: true, order: updatedOrder };
   } catch (error) {
     console.error("Error cancelling lead:", error);
-    return { success: false, error: "Failed to cancel lead" };
+    return { success: false, error: error instanceof Error ? error.message : "Failed to cancel lead" };
   }
 }
 
@@ -211,37 +200,67 @@ export async function markAsNoAnswer(id: string, note?: string) {
   try {
     await requireAdmin();
     leadId.parse(id);
-    const updatedOrder = await setLeadStatus(
-      id,
-      OrderStatus.NO_ANSWER,
-      optionalNote.parse(note)
-    );
+    const updatedOrder = await moveLead(id, {
+      to: OrderStatus.NO_ANSWER,
+      note: optionalNote.parse(note),
+    });
     revalidateLeads();
     return { success: true, order: updatedOrder };
   } catch (error) {
     console.error("Error marking as no answer:", error);
-    return { success: false, error: "Failed to update lead" };
+    return { success: false, error: error instanceof Error ? error.message : "Failed to update lead" };
   }
 }
 
 /**
- * Bulk action: Confirm multiple leads
+ * Quick action: customer asked to be called back at a specific time.
+ */
+export async function scheduleCallback(id: string, followUpAt: Date | string, note?: string) {
+  try {
+    await requireAdmin();
+    leadId.parse(id);
+    const when = z.coerce.date().parse(followUpAt);
+    const updatedOrder = await moveLead(id, {
+      to: OrderStatus.CALLBACK,
+      followUpAt: when,
+      note: optionalNote.parse(note),
+    });
+    revalidateLeads();
+    return { success: true, order: updatedOrder };
+  } catch (error) {
+    console.error("Error scheduling callback:", error);
+    return {
+      success: false,
+      error: error instanceof z.ZodError
+        ? "მიუთითეთ გადარეკვის თარიღი და დრო"
+        : error instanceof Error ? error.message : "Failed to schedule callback",
+    };
+  }
+}
+
+/**
+ * Bulk action: Confirm multiple leads. Each lead is its own transaction, so one
+ * lead without stock doesn't block the others.
  */
 export async function confirmMultipleLeads(leadIds: string[]) {
   try {
     await requireAdmin();
     const ids = z.array(leadId).max(100).parse(leadIds);
-    const count = await prisma.$transaction(async (tx) => {
-      let confirmed = 0;
-      for (const id of ids) {
-        if (await confirmLeadTransition(tx, id)) confirmed++;
+    let count = 0;
+    const failures: string[] = [];
+    for (const id of ids) {
+      try {
+        if (await prisma.$transaction((tx) => confirmLeadTransition(tx, id))) count++;
+      } catch (error) {
+        failures.push(error instanceof Error ? error.message : id);
       }
-      return confirmed;
-    });
+    }
     scheduleConversions();
     revalidateLeads();
 
-    return { success: true, count };
+    return failures.length
+      ? { success: count > 0, count, error: failures.join("\n") }
+      : { success: true, count };
   } catch (error) {
     console.error("Error confirming multiple leads:", error);
     return {
@@ -286,47 +305,33 @@ const updateLeadSchema = z
   .object({
     customerName: z.string().trim().min(2).max(100),
     customerPhone: z.string().trim().min(9).max(30),
-    status: z.enum([
-      OrderStatus.PENDING,
-      OrderStatus.NO_ANSWER,
-      OrderStatus.CANCELLED,
-      OrderStatus.CONFIRMED,
-    ]),
     expectedPrice: z.coerce.number().positive().finite(),
   })
   .partial()
   .strict();
 
+/** Edits a lead's details. Stage changes go through the stage actions/engine. */
 export async function updateLead(
   id: string,
   data: Partial<{
     customerName: string;
     customerPhone: string;
-    status: OrderStatus;
     expectedPrice: number;
   }>
 ) {
   await requireAdmin();
   leadId.parse(id);
-  const { status, ...fields } = updateLeadSchema.parse(data);
+  const fields = updateLeadSchema.parse(data);
   if (fields.customerPhone) {
     // Same normalisation as the public form; Meta hashing relies on it.
     fields.customerPhone = normalizePhone(fields.customerPhone);
   }
 
-  if (status === OrderStatus.CONFIRMED) {
-    const confirmed = await prisma.$transaction((tx) =>
-      confirmLeadTransition(tx, id, fields)
-    );
-    if (!confirmed) throw new Error("ლიდი ვერ მოიძებნა");
-    scheduleConversions(id);
-  } else {
-    const changed = await prisma.order.updateMany({
-      where: { id, type: OrderType.LEAD },
-      data: { ...fields, ...(status ? { status } : {}) },
-    });
-    if (!changed.count) throw new Error("ლიდი ვერ მოიძებნა");
-  }
+  const changed = await prisma.order.updateMany({
+    where: { id, type: OrderType.LEAD },
+    data: fields,
+  });
+  if (!changed.count) throw new Error("ლიდი ვერ მოიძებნა");
 
   revalidateLeads();
 }

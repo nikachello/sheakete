@@ -4,28 +4,100 @@ import { ColumnDef } from "@tanstack/react-table";
 import { Lead } from "@/types/leads";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Check, X, Phone } from "lucide-react";
-import { cancelLead, markAsNoAnswer } from "@/actions/admin/leads-actions";
+import { Check, X, Phone, CalendarClock } from "lucide-react";
+import { cancelLead, markAsNoAnswer, scheduleCallback } from "@/actions/admin/leads-actions";
 import { useState } from "react";
 import { OrderFormDialog } from "@/components/admin/orders/OrderFormDialog";
+import { STAGE_COLORS, STAGE_LABELS } from "@/lib/orders/stages";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
-const StatusBadge = ({ status }: { status: string }) => {
-  const variants: Record<string, { label: string; className: string }> = {
-    PENDING: { label: "მოლოდინში", className: "bg-yellow-100 text-yellow-800" },
-    CONFIRMED: {
-      label: "დადასტურებული",
-      className: "bg-green-100 text-green-800",
-    },
-    NO_ANSWER: { label: "არ პასუხობს", className: "bg-gray-100 text-gray-800" },
-    CANCELLED: { label: "გაუქმებული", className: "bg-red-100 text-red-800" },
+const formatWhen = (d: Date) =>
+  d.toLocaleString("ka-GE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+const StatusBadge = ({ lead }: { lead: Lead }) => {
+  const due = lead.status === "CALLBACK" && lead.followUpAt ? new Date(lead.followUpAt) : null;
+  const [now] = useState(() => Date.now()); // fixed per render pass; the page refreshes after each action
+  const overdue = due != null && due.getTime() <= now;
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <Badge className={`${STAGE_COLORS[lead.status]} text-white`}>{STAGE_LABELS[lead.status]}</Badge>
+      {due && (
+        <span className={`text-xs ${overdue ? "text-red-600 font-semibold" : "text-muted-foreground"}`}>
+          {overdue ? "დროა დარეკვის · " : ""}
+          {formatWhen(due)}
+        </span>
+      )}
+    </div>
+  );
+};
+
+/** Default call-back time: tomorrow at 11:00, as a datetime-local string. */
+function defaultCallbackTime() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  d.setHours(11, 0, 0, 0);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function CallbackDialog({ lead, open, onOpenChange }: { lead: Lead; open: boolean; onOpenChange: (v: boolean) => void }) {
+  const [when, setWhen] = useState(defaultCallbackTime);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    setBusy(true);
+    setError("");
+    // datetime-local is local time; new Date() turns it into the right instant.
+    const res = await scheduleCallback(lead.id, new Date(when), note || undefined);
+    setBusy(false);
+    if (!res.success) {
+      setError(res.error ?? "შეცდომა");
+      return;
+    }
+    setNote("");
+    onOpenChange(false);
   };
 
-  const variant = variants[status] || variants.PENDING;
-  return <Badge className={variant.className}>{variant.label}</Badge>;
-};
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>გადარეკვა — {lead.customerName}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div>
+            <Label>როდის დავურეკო?</Label>
+            <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+          </div>
+          <div>
+            <Label>შენიშვნა (არასავალდებულო)</Label>
+            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="მაგ. სამსახურშია, საღამოს დარეკე" />
+          </div>
+          {error && <p className="text-sm text-red-600">{error}</p>}
+        </div>
+        <DialogFooter>
+          <Button onClick={submit} disabled={busy || !when}>
+            {busy ? "..." : "შენახვა"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function ActionsCell({ lead }: { lead: Lead }) {
   const [convertDialogOpen, setConvertDialogOpen] = useState(false);
+  const [callbackOpen, setCallbackOpen] = useState(false);
 
   const handleNoAnswer = async () => {
     await markAsNoAnswer(lead.id);
@@ -53,14 +125,23 @@ function ActionsCell({ lead }: { lead: Lead }) {
         დადასტურება
       </Button>
 
-      <Button size="sm" variant="outline" onClick={handleNoAnswer}>
-        <Phone className="w-4 h-4 mr-1" />
-        არ პასუხობს
+      {lead.status !== "NO_ANSWER" && (
+        <Button size="sm" variant="outline" onClick={handleNoAnswer}>
+          <Phone className="w-4 h-4 mr-1" />
+          არ პასუხობს
+        </Button>
+      )}
+
+      <Button size="sm" variant="outline" onClick={() => setCallbackOpen(true)}>
+        <CalendarClock className="w-4 h-4 mr-1" />
+        გადარეკვა
       </Button>
 
       <Button size="sm" variant="destructive" onClick={handleCancel}>
         <X className="w-4 h-4" />
       </Button>
+
+      <CallbackDialog lead={lead} open={callbackOpen} onOpenChange={setCallbackOpen} />
 
       <OrderFormDialog
         open={convertDialogOpen}
@@ -139,7 +220,7 @@ export const leadColumns: ColumnDef<Lead>[] = [
   {
     accessorKey: "status",
     header: "სტატუსი",
-    cell: ({ row }) => <StatusBadge status={row.getValue("status")} />,
+    cell: ({ row }) => <StatusBadge lead={row.original} />,
   },
   {
     accessorKey: "createdAt",

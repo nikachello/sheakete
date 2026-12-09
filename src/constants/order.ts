@@ -1,14 +1,7 @@
-import { OrderStatus, PaymentStatus } from "@prisma-client";
+import { PaymentStatus } from "@prisma-client";
 
-export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
-  PENDING: "მიმდინარე",
-  NO_ANSWER: "პასუხის გარეშე",
-  CANCELLED: "გაუქმებული",
-  CONFIRMED: "დადასტურებული",
-  SHIPPED: "გაგზავნილი",
-  DELIVERED: "მიწოდებული",
-  RETURNED: "დაბრუნებული",
-} as const;
+// Stage labels live with the stage rules.
+export { STAGE_LABELS as ORDER_STATUS_LABELS } from "@/lib/orders/stages";
 
 export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
   AWAITING_COLLECTION: "ასაღები",

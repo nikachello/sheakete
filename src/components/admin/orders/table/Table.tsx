@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/table";
 import { useState, useMemo } from "react";
 import { Order } from "@prisma-client";
-import { orderGrossRevenue, orderProfit } from "@/lib/order-financials";
+import { failedDeliveryCost, orderGrossRevenue, orderProfit } from "@/lib/order-financials";
 import {
   Search,
   SlidersHorizontal,
@@ -63,7 +63,11 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
   const enrichedOrders = useMemo(() => {
     return orders.map((order) => ({
       ...order,
-      profit: orderProfit(order),
+      // A parcel that came back earned nothing and cost the courier fees.
+      profit:
+        order.status === "REFUSED" || order.status === "RETURNED"
+          ? -failedDeliveryCost(order)
+          : orderProfit(order),
       // Realised revenue only: nothing until the customer has paid.
       revenue:
         order.cashCollected != null || order.actualPaidPrice != null

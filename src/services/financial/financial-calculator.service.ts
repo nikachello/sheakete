@@ -4,6 +4,7 @@ import { OrderFinancials, PeriodFinancials } from "@/types/financial.types";
 import { ExpenseType } from "@prisma-client";
 import {
   OrderMoneyFields,
+  failedDeliveryCost,
   orderGrossRevenue,
   orderProductCost,
   orderTotalCost,
@@ -62,6 +63,11 @@ export class FinancialCalculatorService {
       { revenue: 0, cogs: 0, grossProfit: 0 }
     );
 
+    // Parcels that came back cost money even though they earned nothing.
+    const failed = await this.orderRepo.findFailedInPeriod(startDate, endDate);
+    const failedDeliveryCosts = failed.reduce((sum, o) => sum + failedDeliveryCost(o), 0);
+    orderTotals.grossProfit -= failedDeliveryCosts;
+
     // Expenses booked to the months of this period (NOT including shipping/additional from orders)
     const expenses = await this.expenseRepo.findInPeriod(startDate, endDate);
 
@@ -79,6 +85,8 @@ export class FinancialCalculatorService {
     return {
       totalRevenue: orderTotals.revenue,
       totalCOGS: orderTotals.cogs,
+      failedDeliveryCosts,
+      failedDeliveryCount: failed.length,
       grossProfit: orderTotals.grossProfit,
       grossMargin:
         orderTotals.revenue > 0

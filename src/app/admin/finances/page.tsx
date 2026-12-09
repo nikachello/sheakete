@@ -230,6 +230,14 @@ export default async function FinancialsPage() {
                 -{formatCurrency(current.totalCOGS)}
               </span>
             </div>
+            <div className="flex justify-between items-center">
+              <span className="text-sm font-medium">
+                დაბრუნებული ამანათები ({current.failedDeliveryCount})
+              </span>
+              <span className="text-sm font-bold text-red-500">
+                -{formatCurrency(current.failedDeliveryCosts)}
+              </span>
+            </div>
             <div className="flex justify-between items-center pt-2 border-t">
               <span className="text-sm font-semibold">მოგება</span>
               <span className="text-sm font-bold">
@@ -279,6 +287,14 @@ export default async function FinancialsPage() {
               </span>
               <span className="text-sm font-bold text-red-500">
                 -{formatCurrency(previous.totalCOGS)}
+              </span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-sm font-medium">
+                დაბრუნებული ამანათები ({previous.failedDeliveryCount})
+              </span>
+              <span className="text-sm font-bold text-red-500">
+                -{formatCurrency(previous.failedDeliveryCosts)}
               </span>
             </div>
             <div className="flex justify-between items-center pt-2 border-t">

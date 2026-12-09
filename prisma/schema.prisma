@@ -26,14 +26,17 @@ enum OrderType {
   ORDER
 }
 
+// Stage rules live in src/lib/orders/stages.ts; side effects in the order engine.
 enum OrderStatus {
   PENDING
   NO_ANSWER
+  CALLBACK // lead asked to be called back at followUpAt
   CANCELLED
   CONFIRMED
   SHIPPED
-  DELIVERED
-  RETURNED
+  DELIVERED // full or partial (deliveredQuantity)
+  REFUSED // refused at the door: never paid, stock comes back
+  RETURNED // returned after delivery: refunded from the bank
 }
 
 enum PaymentStatus {
@@ -145,7 +148,9 @@ model StockMovement {
   unitCost     Float?
   totalCost    Float?
 
-  @@unique([orderId, type])
+  // Not unique per (order, type): undo and partial deliveries need several
+  // movements of a type. The order engine posts only differences, so repeats are no-ops.
+  @@index([orderId])
   @@index([productId])
   @@index([type])
   @@index([createdAt])
@@ -162,6 +167,10 @@ model Order {
   updatedAt       DateTime      @updatedAt
   returnedAt      DateTime?
   deliveredAt     DateTime?     // set once on DELIVERED; revenue is bucketed by this
+  refusedAt       DateTime?     // set on REFUSED; the refusal fee is bucketed by this
+  previousStatus  OrderStatus?  // enables one-step undo
+  deliveredQuantity Int?        // partial delivery: units the customer kept (null = all)
+  returnFee       Float         @default(0) // courier charge for a refused/returned parcel
   followUpAt      DateTime?     // NEW: scheduled callback time
 
   customerName    String

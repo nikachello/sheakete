@@ -11,6 +11,9 @@ export interface OrderFinancials {
 export interface PeriodFinancials {
   totalRevenue: number;
   totalCOGS: number;
+  /** Courier fees and lost delivery costs on refused / returned parcels. */
+  failedDeliveryCosts: number;
+  failedDeliveryCount: number;
   grossProfit: number;
   grossMargin: number;
   marketingExpenses: number;

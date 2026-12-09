@@ -28,9 +28,24 @@ export class OrderRepository {
         expectedPrice: true,
         productCost: true,
         quantity: true,
+        deliveredQuantity: true,
         shippingFee: true,
         additionalCosts: true,
       },
+    });
+  }
+
+  /** Parcels that came back in the period: refused at the door or returned after delivery. */
+  async findFailedInPeriod(startDate: Date, endDate: Date) {
+    const range = { gte: startDate, lte: endDate };
+    return prisma.order.findMany({
+      where: {
+        OR: [
+          { status: OrderStatus.REFUSED, refusedAt: range },
+          { status: OrderStatus.RETURNED, returnedAt: range },
+        ],
+      },
+      select: { status: true, returnFee: true, shippingFee: true, additionalCosts: true },
     });
   }
 

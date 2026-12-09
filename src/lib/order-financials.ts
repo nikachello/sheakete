@@ -9,6 +9,8 @@ export interface OrderMoneyFields {
   actualPaidPrice: number | null;
   productCost: number;
   quantity: number;
+  /** Units the customer kept on a partial delivery; null = all of them. */
+  deliveredQuantity?: number | null;
   shippingFee: number;
   additionalCosts: number;
 }
@@ -21,8 +23,23 @@ export function orderGrossRevenue(o: OrderMoneyFields): number {
   return o.expectedPrice;
 }
 
-export function orderProductCost(o: Pick<OrderMoneyFields, "productCost" | "quantity">): number {
-  return o.productCost * o.quantity;
+/** Cost of the units the customer kept (partial deliveries send the rest back to stock). */
+export function orderProductCost(
+  o: Pick<OrderMoneyFields, "productCost" | "quantity" | "deliveredQuantity">,
+): number {
+  return o.productCost * (o.deliveredQuantity ?? o.quantity);
+}
+
+/**
+ * Money lost on a parcel that came back: refused at the door costs the courier's
+ * refusal fee; a delivered-then-returned order also loses the original delivery costs.
+ */
+export function failedDeliveryCost(
+  o: Pick<OrderMoneyFields, "shippingFee" | "additionalCosts"> & { status: string; returnFee: number },
+): number {
+  if (o.status === "REFUSED") return o.returnFee;
+  if (o.status === "RETURNED") return o.shippingFee + o.additionalCosts + o.returnFee;
+  return 0;
 }
 
 /** Product cost + shipping + additional costs. */
