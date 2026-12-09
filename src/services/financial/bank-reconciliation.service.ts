@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { BankReconciliation } from "@/types/financial.types";
-import { BankTransactionType, FounderLoanType } from "@prisma-client";
+import { BankTransactionType, FounderLoanType, Payer } from "@prisma-client";
 
 export class BankReconciliationService {
   /**
@@ -35,7 +35,7 @@ export class BankReconciliationService {
   async reconcileBankBalance(): Promise<BankReconciliation> {
     const calculated = await this.getCurrentBankBalance();
 
-    const [remittances, expenses, founderRepayments, refunds] = await Promise.all([
+    const [remittances, expenses, founderRepayments, refunds, purchasePayments] = await Promise.all([
       prisma.remittance.aggregate({ _sum: { totalAmount: true } }),
       prisma.expense.aggregate({
         where: { paidFromBank: true },
@@ -51,15 +51,21 @@ export class BankReconciliationService {
         where: { type: BankTransactionType.OUT, orderId: { not: null } },
         _sum: { amount: true },
       }),
+      // Stock bought from the company account.
+      prisma.purchasePayment.aggregate({
+        where: { payer: Payer.COMPANY },
+        _sum: { amount: true },
+      }),
     ]);
 
     const remittancesTotal = remittances._sum.totalAmount || 0;
     const expensesTotal = expenses._sum.amount || 0;
     const repaymentsTotal = founderRepayments._sum.amount || 0;
     const refundsTotal = refunds._sum.amount || 0;
+    const purchasesTotal = purchasePayments._sum.amount || 0;
 
     const expected =
-      remittancesTotal - expensesTotal - repaymentsTotal - refundsTotal;
+      remittancesTotal - expensesTotal - repaymentsTotal - refundsTotal - purchasesTotal;
     const discrepancy = calculated - expected;
 
     return {
@@ -72,6 +78,7 @@ export class BankReconciliationService {
         expenses: expensesTotal,
         founderRepayments: repaymentsTotal,
         customerRefunds: refundsTotal,
+        purchasePayments: purchasesTotal,
       },
     };
   }

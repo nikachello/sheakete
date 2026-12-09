@@ -73,6 +73,24 @@ enum ShippingMode {
   SEA
 }
 
+enum PurchaseStatus {
+  ORDERED     // paid / placed with the supplier
+  IN_TRANSIT  // on its way (air / land)
+  RECEIVED    // counted in; stock and average cost updated
+  CANCELLED
+}
+
+enum PurchaseCostKind {
+  FREIGHT  // spread over products by weight
+  CUSTOMS  // spread by goods value
+  OTHER    // spread by goods value
+}
+
+enum Payer {
+  COMPANY  // company bank account
+  FOUNDER  // founder's own money → company owes the founder
+}
+
 enum InventoryOrderStatus {
   DRAFT
   ORDERED
@@ -147,10 +165,14 @@ model StockMovement {
   isReservation Boolean          @default(false)
   unitCost     Float?
   totalCost    Float?
+  // Set on stock received from a purchase batch (undo removes exactly these).
+  purchaseId   String?
+  purchase     Purchase?         @relation(fields: [purchaseId], references: [id])
 
   // Not unique per (order, type): undo and partial deliveries need several
   // movements of a type. The order engine posts only differences, so repeats are no-ops.
   @@index([orderId])
+  @@index([purchaseId])
   @@index([productId])
   @@index([type])
   @@index([createdAt])
@@ -393,6 +415,9 @@ model BankTransaction {
   // Refund to the customer for a delivered order that was returned (one per order)
   orderId      String?                 @unique
   order        Order?                  @relation(name: "OrderRefund", fields: [orderId], references: [id])
+  // Payment for a purchase batch made from the company account
+  purchasePaymentId String?             @unique
+  purchasePayment   PurchasePayment?    @relation(fields: [purchasePaymentId], references: [id], onDelete: Cascade)
   founderLoan  FounderLoanTransaction?
   note         String?
 }
@@ -406,6 +431,9 @@ model FounderLoanTransaction {
   expense           Expense?         @relation(fields: [expenseId], references: [id])
   bankTransactionId String?          @unique
   bankTransaction   BankTransaction? @relation(fields: [bankTransactionId], references: [id])
+  // Purchase payment the founder made personally (company owes it back)
+  purchasePaymentId String?          @unique
+  purchasePayment   PurchasePayment? @relation(fields: [purchasePaymentId], references: [id], onDelete: Cascade)
   note              String?
 }
 
@@ -613,4 +641,75 @@ model WeeklyMetricSnapshot {
 
   @@unique([weekStart])
   @@index([weekStart])
+}
+
+// ─────────────────────────────────────────────
+// PURCHASES (stock bought in batches, landed cost)
+// ─────────────────────────────────────────────
+
+// One shipment from a supplier: several products, shared freight/customs.
+// On receipt every unit's landed cost (price + its share of the extras)
+// goes into the product's weighted average cost.
+model Purchase {
+  id           String         @id @default(uuid())
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  supplier     String?
+  shippingMode ShippingMode
+  status       PurchaseStatus @default(ORDERED)
+  orderedAt    DateTime       @default(now())
+  expectedAt   DateTime?
+  receivedAt   DateTime?
+  notes        String?
+
+  lines     PurchaseLine[]
+  costs     PurchaseCost[]
+  payments  PurchasePayment[]
+  movements StockMovement[]
+
+  @@index([status])
+  @@index([orderedAt])
+}
+
+model PurchaseLine {
+  id               String   @id @default(uuid())
+  purchaseId       String
+  purchase         Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productId        String
+  productTitle     String
+  quantity         Int      // ordered
+  unitPrice        Float    // goods price per unit, GEL
+  receivedQuantity Int?     // counted on arrival (missing units raise the others' cost)
+  landedUnitCost   Float?   // fixed at receipt
+
+  @@index([purchaseId])
+  @@index([productId])
+}
+
+model PurchaseCost {
+  id         String           @id @default(uuid())
+  purchaseId String
+  purchase   Purchase         @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  kind       PurchaseCostKind
+  amount     Float            // GEL
+  note       String?
+
+  @@index([purchaseId])
+}
+
+// Money paid for a purchase (supplier, cargo company, customs broker ...).
+model PurchasePayment {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  purchaseId  String
+  purchase    Purchase @relation(fields: [purchaseId], references: [id])
+  amount      Float
+  payer       Payer
+  paidAt      DateTime @default(now())
+  note        String?
+
+  bankTransaction BankTransaction?
+  founderLoan     FounderLoanTransaction?
+
+  @@index([purchaseId])
 }

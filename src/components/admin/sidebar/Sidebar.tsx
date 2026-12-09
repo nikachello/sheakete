@@ -16,6 +16,7 @@ import {
   Receipt,
   TrendingUp,
   Target,
+  Container,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { logoutAdmin } from "@/actions/admin/auth-actions";
@@ -28,6 +29,7 @@ const menuItems = [
   { label: "შეკვეთები", icon: ShoppingCart, href: "/admin/orders" },
   { label: "ჩარიცხვები", icon: Banknote, href: "/admin/remittances" },
   { label: "მარაგები", icon: Package, href: "/admin/stocks" },
+  { label: "შესყიდვები", icon: Container, href: "/admin/purchases" },
   { label: "მიმოხილვა", icon: LayoutDashboard, href: "/admin/dashboard" },
   { label: "ფინანსები", icon: TrendingUp, href: "/admin/finances" },
   { label: "ხარჯები", icon: Receipt, href: "/admin/expenses" },
