@@ -197,12 +197,29 @@ function describeChange(before: Order, after: Order, change: StageChange): { sum
   }
 }
 
+/** Current average purchase cost of one unit from stock, or null if unknown. */
+export async function stockUnitCost(tx: Tx, productId: string | null | undefined): Promise<number | null> {
+  if (!productId) return null;
+  const stock = await tx.stock.findUnique({ where: { productId }, select: { averageCost: true } });
+  const cost = stock?.averageCost;
+  return cost != null && cost > 0 ? Math.round(cost * 100) / 100 : null;
+}
+
 export async function changeStage(
   tx: Tx, orderId: string, change: StageChange, now = new Date(), actor: OrderActor = "admin",
 ): Promise<Order> {
   const order = await load(tx, orderId);
   if (!canMove(order.status, change.to)) {
     throw new StageNotAllowedError(`${label(order.status)} → ${label(change.to)} დაუშვებელია`);
+  }
+  if (change.to === "CONFIRMED") {
+    // No cost entered → snapshot the stock's average cost now, so profit is
+    // right and later purchases at another price don't rewrite this order.
+    const cost = change.details?.productCost ?? order.productCost;
+    if (!(cost > 0)) {
+      const fromStock = await stockUnitCost(tx, change.details?.productId ?? order.productId);
+      if (fromStock != null) change = { ...change, details: { ...change.details, productCost: fromStock } };
+    }
   }
   const updated = await compareAndSet(tx, order, forwardData(order, change, now));
   await syncOrderStock(tx, updated);

@@ -6,6 +6,7 @@ import { scheduleConversions } from "@/lib/meta/outbox";
 import {
   changeStage,
   syncOrderStock,
+  stockUnitCost,
   undoStage,
 } from "@/services/orders/order-engine";
 import { recordOrderEvent } from "@/services/orders/order-history";
@@ -68,7 +69,7 @@ export async function createOrder(rawData: unknown) {
           comboDetails: data.comboDetails,
           quantity: data.quantity,
           expectedPrice: data.expectedPrice,
-          productCost: data.productCost,
+          productCost: data.productCost > 0 ? data.productCost : (await stockUnitCost(tx, data.productId)) ?? 0,
           shippingFee: data.shippingFee,
           additionalCosts: data.additionalCosts,
           notes: data.notes,

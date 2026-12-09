@@ -16,6 +16,7 @@ import {
   syncPlaces,
   SyncRefusedError,
 } from "@/services/settings/courier.service";
+import { applyCostRepair, listUnitCosts, planCostRepair, type CostRepairPlan } from "@/services/orders/cost-fill";
 
 type Result<T = undefined> = { success: true; data?: T } | { success: false; error: string };
 
@@ -35,6 +36,8 @@ export type CourierSetup = {
   places: CourierPlace[];
   rates: CourierRateRow[];
   productWeights: Record<string, number>;
+  /** productId → stock average unit cost, to suggest an order's cost. */
+  unitCosts: Record<string, number>;
   originMunicipality: string;
   defaultUnitWeightKg: number;
   fallbackDeliveryFee: number;
@@ -43,11 +46,11 @@ export type CourierSetup = {
 /** Everything the order form needs to price delivery. */
 export async function getCourierSetup(): Promise<CourierSetup> {
   await requireAdmin();
-  const [places, rates, productWeights, settings] = await Promise.all([
-    listActivePlaces(), listRates(), listProductWeights(), getSettings(),
+  const [places, rates, productWeights, settings, unitCosts] = await Promise.all([
+    listActivePlaces(), listRates(), listProductWeights(), getSettings(), listUnitCosts(),
   ]);
   return {
-    places, rates, productWeights,
+    places, rates, productWeights, unitCosts,
     originMunicipality: settings.originMunicipality,
     defaultUnitWeightKg: settings.defaultUnitWeightKg,
     fallbackDeliveryFee: settings.fallbackDeliveryFee,
@@ -120,5 +123,26 @@ export async function saveProductWeight(productId: string, weightKg: number | nu
     return { success: true };
   } catch (e) {
     return fail(e, "წონა ვერ შეინახა");
+  }
+}
+
+/** Preview of the one-off fill of orders saved without a unit cost. */
+export async function getCostRepairPlan(): Promise<Result<CostRepairPlan>> {
+  try {
+    await requireAdmin();
+    return { success: true, data: await planCostRepair() };
+  } catch (error) {
+    return fail(error, "ვერ ჩაიტვირთა");
+  }
+}
+
+export async function runCostRepair(): Promise<Result<number>> {
+  try {
+    await requireAdmin();
+    const filled = await applyCostRepair();
+    revalidatePath("/admin", "layout");
+    return { success: true, data: filled };
+  } catch (error) {
+    return fail(error, "შევსება ვერ მოხერხდა");
   }
 }

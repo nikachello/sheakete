@@ -357,3 +357,24 @@ test("a remitted or stale order cannot be deleted", async () => {
   await assert.rejects(deleteOrder(tx, "o1", seen), StageConflictError);
   assert.equal(state.deleted, false);
 });
+
+// ── Unit cost snapshot at confirmation ──
+
+test("confirming without a cost takes the stock's average cost and logs it", async () => {
+  const { state, tx } = fakeDb({ productCost: 0 }, { averageCost: 12.4567 });
+  await changeStage(tx, "o1", { to: "CONFIRMED", details: { productCost: 0 } });
+  assert.equal(state.order.productCost, 12.46);
+  assert.deepEqual(state.events[0].data, { changes: { productCost: [0, 12.46] } });
+});
+
+test("a typed cost wins over the stock average", async () => {
+  const { state, tx } = fakeDb({ productCost: 0 }, { averageCost: 12 });
+  await changeStage(tx, "o1", { to: "CONFIRMED", details: { productCost: 9 } });
+  assert.equal(state.order.productCost, 9);
+});
+
+test("untracked products keep a zero cost", async () => {
+  const { state, tx } = fakeDb({ productCost: 0 }, null);
+  await changeStage(tx, "o1", { to: "CONFIRMED" });
+  assert.equal(state.order.productCost, 0);
+});

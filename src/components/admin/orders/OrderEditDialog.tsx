@@ -97,6 +97,8 @@ export function OrderEditButton({ order }: { order: Order }) {
   const tariff = zone && courier && Number.isFinite(weight) ? quote(courier.rates, zone, weight, express) : null;
   const feeDiffers = tariff != null && Math.abs(tariff.fee - num(f.shippingFee)) > 0.001;
 
+  const stockCost = courier?.unitCosts[f.productId] ?? null;
+
   // ── Money preview ──
   const net = num(f.cashCollected) - num(f.shippingFee) - num(f.additionalCosts);
   const netChanged = paid && order.actualPaidPrice != null && Number.isFinite(net) && Math.abs(net - order.actualPaidPrice) > 0.001;
@@ -213,7 +215,15 @@ export function OrderEditButton({ order }: { order: Order }) {
             </Field>
 
             <div className="sm:col-span-2 border-t pt-3 text-sm font-semibold">ხარჯები</div>
-            <Field label="თვითღირებულება (1 ერთ.)">
+            <Field
+              label="თვითღირებულება (1 ერთ.)"
+              hint={stockCost != null && Math.abs(stockCost - num(f.productCost || "0")) > 0.001 ? (
+                <span className={num(f.productCost || "0") > 0 ? "" : "text-amber-700"}>
+                  მარაგის საშუალო: {money(stockCost)} ·{" "}
+                  <button type="button" className="underline" onClick={() => set("productCost", String(stockCost))}>გამოყენება</button>
+                </span>
+              ) : null}
+            >
               <Input type="number" step="0.01" value={f.productCost} onChange={(e) => set("productCost", e.target.value)} />
             </Field>
             <Field label="დამატებითი ხარჯი">

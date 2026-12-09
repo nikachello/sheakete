@@ -11,6 +11,7 @@ import { GeneralSettingsForm } from "@/components/admin/settings/GeneralSettings
 import { CourierRatesGrid } from "@/components/admin/settings/CourierRatesGrid";
 import { CourierPlacesCard } from "@/components/admin/settings/CourierPlacesCard";
 import { ProductWeights } from "@/components/admin/settings/ProductWeights";
+import { CostRepairCard } from "@/components/admin/settings/CostRepairCard";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,7 @@ export default async function SettingsPage() {
         weights={weights}
         defaultUnitWeightKg={settings.defaultUnitWeightKg}
       />
+      <CostRepairCard />
     </div>
   );
 }

@@ -183,6 +183,8 @@ export function OrderFormDialog({
     ? courier.productWeights[productIdForWeight] ?? courier.defaultUnitWeightKg
     : null;
   const suggestedWeight = unitWeight != null ? parcelWeight(unitWeight, quantityNumber) : null;
+  // Left empty, the server stores this (the stock's average unit cost).
+  const stockCost = courier?.unitCosts[productIdForWeight] ?? null;
   const weightKg = weightOverride != null ? toNum(weightOverride) : suggestedWeight;
   const expressOn = express && (place ? place.expressSupported : false);
   const delivery =
@@ -494,7 +496,7 @@ export function OrderFormDialog({
               <Input
                 type="number"
                 step="0.01"
-                placeholder="0.00"
+                placeholder={stockCost != null ? String(stockCost) : "0.00"}
                 value={formData.productCost}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -503,6 +505,11 @@ export function OrderFormDialog({
                   }))
                 }
               />
+              {stockCost != null && !(parseFloat(formData.productCost) > 0) && (
+                <p className="text-xs text-green-700 mt-1">
+                  ცარიელი = მარაგის საშუალო ფასი {stockCost.toFixed(2)} ₾ ჩაიწერება ავტომატურად
+                </p>
+              )}
               <p className="text-xs text-muted-foreground mt-1">
                 მხოლოდ 1 ერთეულის ფასი (მიწოდება + გადასახადი ცალ-ცალკე)
                 {parseFloat(formData.productCost) > 0 &&
