@@ -9,7 +9,7 @@ import {
 } from "../src/services/orders/order-engine";
 import { failedDeliveryCost, orderProductCost } from "../src/lib/order-financials";
 import { diffFields } from "../src/lib/orders/history";
-import { editOrder } from "../src/services/orders/order-edit";
+import { deleteOrder, editOrder } from "../src/services/orders/order-edit";
 import { StageConflictError } from "../src/services/orders/order-engine";
 
 // In-memory stand-in for the Prisma transaction client: just enough of the
@@ -37,6 +37,7 @@ function fakeDb(order: Partial<Order>, stock: Partial<StockRow> | null) {
     remittance: { id: "r1", totalAmount: 0, otherNet: 0 },
     events: [] as OrderEventRow[],
     meta: 0,
+    deleted: false,
   };
 
   const applyNumber = (current: number, v: unknown) =>
@@ -55,6 +56,11 @@ function fakeDb(order: Partial<Order>, stock: Partial<StockRow> | null) {
         state.order = { ...state.order, ...data, updatedAt: new Date(++clock) } as Order;
         return { count: 1 };
       },
+      deleteMany: async ({ where }: { where: { updatedAt: Date } }) => {
+        if (state.deleted || where.updatedAt.getTime() !== state.order.updatedAt.getTime()) return { count: 0 };
+        state.deleted = true;
+        return { count: 1 };
+      },
       aggregate: async () => ({
         _sum: { actualPaidPrice: state.remittance.otherNet + (state.order.remittanceId ? state.order.actualPaidPrice ?? 0 : 0) },
       }),
@@ -69,6 +75,7 @@ function fakeDb(order: Partial<Order>, stock: Partial<StockRow> | null) {
     stockMovement: {
       findMany: async () => state.movements.map((m) => ({ ...m })),
       create: async ({ data }: { data: Movement }) => { state.movements.push(data); return data; },
+      deleteMany: async () => { const n = state.movements.length; state.movements = []; return { count: n }; },
     },
     stock: {
       findUnique: async () => (state.stock ? { ...state.stock } : null),
@@ -304,4 +311,49 @@ test("an edit that changes nothing writes no history", async () => {
   const { state, tx } = fakeDb({}, null);
   await editOrder(tx, "o1", { customerName: "Test", expectedPrice: 90 }, state.order.updatedAt);
   assert.equal(state.events.length, 0);
+});
+
+// ── Deleting a mistaken order ──
+
+test("deleting a shipped order puts the units back and leaves no trace in stock", async () => {
+  const { state, tx } = fakeDb({}, {});
+  await changeStage(tx, "o1", { to: "CONFIRMED" });
+  await changeStage(tx, "o1", { to: "SHIPPED" });
+  assert.equal(state.stock!.quantityOnHand, 7);
+
+  await deleteOrder(tx, "o1", state.order.updatedAt);
+  assert.equal(state.deleted, true);
+  assert.deepEqual(
+    { onHand: state.stock!.quantityOnHand, reserved: state.stock!.quantityReserved },
+    { onHand: 10, reserved: 0 },
+  );
+  assert.equal(state.movements.length, 0);
+});
+
+test("deleting a confirmed order releases its reservation", async () => {
+  const { state, tx } = fakeDb({}, {});
+  await changeStage(tx, "o1", { to: "CONFIRMED" });
+  await deleteOrder(tx, "o1", state.order.updatedAt);
+  assert.equal(state.stock!.quantityReserved, 0);
+  assert.equal(state.stock!.quantityOnHand, 10);
+});
+
+test("deleting a returned order drops its refund record", async () => {
+  const { state, tx } = await deliveredOrder();
+  await changeStage(tx, "o1", { to: "RETURNED", returnFee: 4 });
+  await deleteOrder(tx, "o1", state.order.updatedAt);
+  assert.equal(state.bank.length, 0);
+  assert.equal(state.stock!.quantityOnHand, 10);
+});
+
+test("a remitted or stale order cannot be deleted", async () => {
+  const remitted = await deliveredOrder({ remittanceId: "r1" } as Partial<Order>);
+  await assert.rejects(deleteOrder(remitted.tx, "o1", remitted.state.order.updatedAt), StageError);
+  assert.equal(remitted.state.deleted, false);
+
+  const { state, tx } = fakeDb({}, null);
+  const seen = state.order.updatedAt;
+  await changeStage(tx, "o1", { to: "CONFIRMED" });
+  await assert.rejects(deleteOrder(tx, "o1", seen), StageConflictError);
+  assert.equal(state.deleted, false);
 });

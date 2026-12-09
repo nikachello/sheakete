@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Pencil } from "lucide-react";
 import type { Order } from "@prisma-client";
-import { updateOrder } from "@/actions/admin/orders-actions";
+import { removeOrder, updateOrder } from "@/actions/admin/orders-actions";
 import { getCourierSetup, type CourierSetup } from "@/actions/admin/settings-actions";
 import { getProducts } from "@/actions/admin/products-actions";
 import { ZONE_LABELS, findPlace, parcelWeight, placeLabel, quote, zoneFor } from "@/lib/courier";
@@ -69,6 +69,7 @@ export function OrderEditButton({ order }: { order: Order }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const paid = order.status === "DELIVERED" || order.status === "RETURNED";
   const hasReturnFee = order.status === "REFUSED" || order.status === "RETURNED";
@@ -77,6 +78,7 @@ export function OrderEditButton({ order }: { order: Order }) {
   const openDialog = () => {
     setF(initialForm(order));
     setError("");
+    setConfirmDelete(false);
     setOpen(true);
     getCourierSetup().then(setCourier).catch(() => setCourier(null));
     getProducts().then(setProducts).catch(() => setProducts([]));
@@ -127,6 +129,20 @@ export function OrderEditButton({ order }: { order: Order }) {
     };
     try {
       const res = await updateOrder(order.id, edit, order.updatedAt);
+      if (!res.success) return setError(res.error);
+      setOpen(false);
+    } catch {
+      setError("დაფიქსირდა შეცდომა. სცადეთ თავიდან.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await removeOrder(order.id, order.updatedAt);
       if (!res.success) return setError(res.error);
       setOpen(false);
     } catch {
@@ -272,9 +288,36 @@ export function OrderEditButton({ order }: { order: Order }) {
 
           {error && <p className="text-sm text-red-600 whitespace-pre-line">{error}</p>}
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>გაუქმება</Button>
-            <Button onClick={submit} disabled={busy}>{busy ? "..." : "შენახვა"}</Button>
+          {confirmDelete && (
+            <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm space-y-2">
+              <p className="font-medium text-red-800">შეკვეთა სამუდამოდ წაიშლება, ისტორიასთან ერთად.</p>
+              <p className="text-red-700">
+                {order.status === "CONFIRMED" && "დაჯავშნილი მარაგი გათავისუფლდება. "}
+                {(order.status === "SHIPPED" || order.status === "DELIVERED") && "გაგზავნილი ერთეულები მარაგში დაბრუნდება. "}
+                {order.status === "RETURNED" && "მომხმარებლის დაბრუნებული თანხის ჩანაწერიც წაიშლება. "}
+                გამოიყენეთ მხოლოდ შეცდომით შეყვანილ შეკვეთაზე — უარი/გაუქმება ასე არ აღირიცხება.
+              </p>
+              <div className="flex gap-2">
+                <Button size="sm" variant="destructive" onClick={remove} disabled={busy}>{busy ? "..." : "დიახ, წაშლა"}</Button>
+                <Button size="sm" variant="outline" onClick={() => setConfirmDelete(false)} disabled={busy}>არა</Button>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter className="sm:justify-between">
+            <Button
+              variant="ghost"
+              className="text-red-600 hover:text-red-700 hover:bg-red-50"
+              onClick={() => setConfirmDelete(true)}
+              disabled={busy || !!order.remittanceId}
+              title={order.remittanceId ? "ჩარიცხვაში მყოფი შეკვეთა ვერ წაიშლება" : undefined}
+            >
+              შეკვეთის წაშლა
+            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>გაუქმება</Button>
+              <Button onClick={submit} disabled={busy}>{busy ? "..." : "შენახვა"}</Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>

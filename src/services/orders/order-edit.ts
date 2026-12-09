@@ -143,3 +143,33 @@ export async function editOrder(
   }
   return after;
 }
+
+/**
+ * Removes an order entered by mistake as if it never existed: stock it holds
+ * goes back (reservation released, shipped units returned to the shelf), its
+ * stock movements and refund record are dropped, and history / pending Meta
+ * events / line items go with it (cascade).
+ *
+ * Refused once the order is in a remittance: that deposit is real money, so
+ * the remittance must not silently change. Meta events already sent cannot
+ * be recalled.
+ */
+export async function deleteOrder(tx: Tx, orderId: string, expectedUpdatedAt: Date): Promise<Order> {
+  const order = await tx.order.findUnique({ where: { id: orderId } });
+  if (!order) throw new StageError("შეკვეთა ვერ მოიძებნა");
+  if (order.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
+    throw new StageConflictError("შეკვეთა შეიცვალა სხვა მოქმედებით. განაახლეთ გვერდი.");
+  }
+  if (order.remittanceId) {
+    throw new StageError("შეკვეთა უკვე ჩარიცხვაშია და ვერ წაიშლება. გამოიყენეთ რედაქტირება.");
+  }
+
+  // Bring stock to "this order holds nothing", then drop the now-netted movements.
+  await syncOrderStock(tx, { ...order, status: OrderStatus.CANCELLED });
+  await tx.stockMovement.deleteMany({ where: { orderId } });
+  await tx.bankTransaction.deleteMany({ where: { orderId } });
+
+  const removed = await tx.order.deleteMany({ where: { id: orderId, updatedAt: order.updatedAt } });
+  if (!removed.count) throw new StageConflictError("შეკვეთა შეიცვალა სხვა მოქმედებით. განაახლეთ გვერდი.");
+  return order;
+}

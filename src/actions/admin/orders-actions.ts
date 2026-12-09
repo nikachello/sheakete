@@ -9,7 +9,7 @@ import {
   undoStage,
 } from "@/services/orders/order-engine";
 import { recordOrderEvent } from "@/services/orders/order-history";
-import { editOrder } from "@/services/orders/order-edit";
+import { deleteOrder, editOrder } from "@/services/orders/order-edit";
 import { normalizePhone } from "@/lib/meta/payload";
 import {
   createOrderSchema,
@@ -146,6 +146,23 @@ export async function updateOrder(
   } catch (error) {
     console.error("Failed to edit order:", error);
     return { success: false, error: errorMessage(error, "შეკვეთა ვერ შეინახა") };
+  }
+}
+
+/** Permanently remove an order entered by mistake (stock is put back). */
+export async function removeOrder(orderId: string, seenUpdatedAt: string | Date): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+    z.string().uuid().parse(orderId);
+    const seen = z.coerce.date().parse(seenUpdatedAt);
+    const removed = await prisma.$transaction((tx) => deleteOrder(tx, orderId, seen));
+    // History is deleted with the order; keep a trace in the server log.
+    console.info("Order deleted:", JSON.stringify(removed));
+    revalidateOrders();
+    return { success: true };
+  } catch (error) {
+    console.error("Failed to delete order:", error);
+    return { success: false, error: errorMessage(error, "შეკვეთა ვერ წაიშალა") };
   }
 }
 
