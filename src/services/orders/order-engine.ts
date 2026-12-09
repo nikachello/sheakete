@@ -9,6 +9,8 @@ import {
 } from "@prisma-client";
 import { canMove, isLeadStage, STAGE_LABELS } from "@/lib/orders/stages";
 import { enqueueConversion } from "@/lib/meta/outbox";
+import { diffFields, type OrderActor, type OrderEventData } from "@/lib/orders/history";
+import { formatMoney, recordOrderEvent } from "./order-history";
 
 // The ONLY place that changes an order's stage. Every screen and action goes
 // through changeStage / undoStage, so stock, money and Meta stay consistent.
@@ -157,13 +159,56 @@ async function load(tx: Tx, orderId: string) {
   return order;
 }
 
-export async function changeStage(tx: Tx, orderId: string, change: StageChange, now = new Date()): Promise<Order> {
+// ─── History ──────────────────────────────────────────────────────────────
+
+/** Human detail line + structured data for a stage change's history entry. */
+function describeChange(before: Order, after: Order, change: StageChange): { summary?: string; data: OrderEventData } {
+  switch (change.to) {
+    case "NO_ANSWER":
+      return { summary: change.note, data: {} };
+    case "CALLBACK":
+      return { summary: change.note, data: { followUpAt: change.followUpAt.toISOString() } };
+    case "CANCELLED":
+      return { summary: change.reason && `მიზეზი: ${change.reason}`, data: {} };
+    case "CONFIRMED": {
+      const changes = diffFields(before, after);
+      return { data: Object.keys(changes).length ? { changes } : {} };
+    }
+    case "SHIPPED":
+      return { data: {} };
+    case "DELIVERED": {
+      const kept = after.deliveredQuantity;
+      const parts = [`გადაიხადა ${formatMoney(after.cashCollected ?? 0)}`];
+      if (kept != null) parts.push(`დაიტოვა ${kept}/${after.quantity} ერთ.`);
+      return { summary: parts.join(" · "), data: { amount: after.cashCollected ?? 0 } };
+    }
+    case "REFUSED":
+      return { summary: `კურიერის საფასური ${formatMoney(after.returnFee)}`, data: { amount: after.returnFee } };
+    case "RETURNED": {
+      const refund = after.cashCollected ?? after.expectedPrice;
+      return {
+        summary: `დაუბრუნდა მომხმარებელს ${formatMoney(refund)} · კურიერის საფასური ${formatMoney(after.returnFee)}`,
+        data: { amount: refund },
+      };
+    }
+  }
+}
+
+export async function changeStage(
+  tx: Tx, orderId: string, change: StageChange, now = new Date(), actor: OrderActor = "admin",
+): Promise<Order> {
   const order = await load(tx, orderId);
   if (!canMove(order.status, change.to)) {
     throw new StageNotAllowedError(`${label(order.status)} → ${label(change.to)} დაუშვებელია`);
   }
   const updated = await compareAndSet(tx, order, forwardData(order, change, now));
   await syncOrderStock(tx, updated);
+
+  const { summary, data } = describeChange(order, updated, change);
+  await recordOrderEvent(tx, {
+    orderId, kind: "STAGE_CHANGED", actor, at: now,
+    fromStatus: order.status, toStatus: updated.status, summary, data,
+  });
 
   if (change.to === "CONFIRMED" && isLeadStage(order.status)) {
     await enqueueConversion(tx, updated, "Purchase", now);
@@ -184,7 +229,7 @@ export async function changeStage(tx: Tx, orderId: string, change: StageChange, 
 }
 
 /** One step back, reversing that step's stock and money effects. */
-export async function undoStage(tx: Tx, orderId: string): Promise<Order> {
+export async function undoStage(tx: Tx, orderId: string, actor: OrderActor = "admin"): Promise<Order> {
   const order = await load(tx, orderId);
   const back = order.previousStatus;
   if (!back) throw new StageNotAllowedError("უკან დასაბრუნებელი ნაბიჯი არ არის");
@@ -193,6 +238,12 @@ export async function undoStage(tx: Tx, orderId: string): Promise<Order> {
   }
   const updated = await compareAndSet(tx, order, undoData(order, back));
   await syncOrderStock(tx, updated);
+
+  await recordOrderEvent(tx, {
+    orderId, kind: "STAGE_UNDONE", actor,
+    fromStatus: order.status, toStatus: back,
+    summary: order.status === "RETURNED" ? "მომხმარებლის თანხის დაბრუნება გაუქმდა" : null,
+  });
 
   if (order.status === "RETURNED") {
     await tx.bankTransaction.deleteMany({ where: { orderId, type: BankTransactionType.OUT } });

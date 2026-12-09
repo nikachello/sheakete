@@ -8,6 +8,7 @@ import {
   syncOrderStock,
   undoStage,
 } from "@/services/orders/order-engine";
+import { recordOrderEvent } from "@/services/orders/order-history";
 import {
   createOrderSchema,
   stageChangeSchema,
@@ -17,7 +18,9 @@ import {
   OrderStatus,
   OrderType,
   PaymentStatus,
+  type OrderEventKind,
 } from "@prisma-client";
+import type { OrderEventData } from "@/lib/orders/history";
 import z from "zod";
 
 type FieldError = {
@@ -69,6 +72,10 @@ export async function createOrder(rawData: unknown) {
       });
       // Same stock rule as every other confirmation (reserves tracked stock).
       await syncOrderStock(tx, newOrder);
+      await recordOrderEvent(tx, {
+        orderId: newOrder.id, kind: "CREATED", actor: "admin",
+        toStatus: newOrder.status, at: newOrder.createdAt, summary: "შეკვეთა შეიქმნა ხელით",
+      });
       return newOrder;
     });
 
@@ -119,6 +126,47 @@ export async function undoOrderStage(orderId: string): Promise<ActionResult> {
   } catch (error) {
     console.error("Failed to undo order stage:", error);
     return { success: false, error: errorMessage(error, "უკან დაბრუნება ვერ მოხერხდა") };
+  }
+}
+
+export type OrderHistoryEntry = {
+  id: string;
+  createdAt: string;
+  kind: OrderEventKind;
+  fromStatus: OrderStatus | null;
+  toStatus: OrderStatus | null;
+  actor: string;
+  summary: string | null;
+  data: OrderEventData | null;
+};
+
+/** Oldest-first timeline of one order (or lead). */
+export async function getOrderHistory(
+  orderId: string
+): Promise<{ success: true; data: OrderHistoryEntry[] } | { success: false; error: string }> {
+  try {
+    await requireAdmin();
+    z.string().uuid().parse(orderId);
+    const events = await prisma.orderEvent.findMany({
+      where: { orderId },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    return {
+      success: true,
+      data: events.map((e) => ({
+        id: e.id,
+        createdAt: e.createdAt.toISOString(),
+        kind: e.kind,
+        fromStatus: e.fromStatus,
+        toStatus: e.toStatus,
+        actor: e.actor,
+        summary: e.summary,
+        data: (e.data as OrderEventData | null) ?? null,
+      })),
+    };
+  } catch (error) {
+    console.error("Failed to load order history:", error);
+    return { success: false, error: errorMessage(error, "ისტორია ვერ ჩაიტვირთა") };
   }
 }
 

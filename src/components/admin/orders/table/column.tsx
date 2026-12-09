@@ -2,6 +2,7 @@
 
 import { createColumnHelper, ColumnDef, FilterFn } from "@tanstack/react-table";
 import { OrderStageCell } from "./OrderStageCell";
+import { OrderHistoryButton } from "../OrderHistoryDialog";
 import {
   Order,
   PaymentStatus,
@@ -47,6 +48,17 @@ const PaymentStatusBadge = ({ status }: { status: PaymentStatus }) => {
 };
 
 export const orderColumnsEnhanced = [
+  columnHelper.display({
+    id: "history",
+    header: "",
+    cell: ({ row }) => (
+      <OrderHistoryButton orderId={row.original.id} title={row.original.customerName} />
+    ),
+    enableSorting: false,
+    enableHiding: false,
+    size: 44,
+  }),
+
   columnHelper.accessor("id", {
     header: "ID",
     cell: (info) => (

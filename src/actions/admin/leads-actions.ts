@@ -6,6 +6,8 @@ import { OrderStatus, OrderType, Prisma } from "@prisma-client";
 import { requireAdmin } from "@/lib/admin-auth";
 import { confirmLead as confirmLeadTransition } from "@/services/analytics/confirm-lead.service";
 import { changeStage, type StageChange } from "@/services/orders/order-engine";
+import { recordOrderEvent } from "@/services/orders/order-history";
+import { diffFields } from "@/lib/orders/history";
 import { scheduleConversions } from "@/lib/meta/outbox";
 import { normalizePhone } from "@/lib/meta/payload";
 import { z } from "zod";
@@ -327,11 +329,21 @@ export async function updateLead(
     fields.customerPhone = normalizePhone(fields.customerPhone);
   }
 
-  const changed = await prisma.order.updateMany({
-    where: { id, type: OrderType.LEAD },
-    data: fields,
+  await prisma.$transaction(async (tx) => {
+    const before = await tx.order.findFirst({ where: { id, type: OrderType.LEAD } });
+    if (!before) throw new Error("ლიდი ვერ მოიძებნა");
+    // Compare-and-set on updatedAt so the logged "before" values are the real ones.
+    const changed = await tx.order.updateMany({
+      where: { id, type: OrderType.LEAD, updatedAt: before.updatedAt },
+      data: fields,
+    });
+    if (!changed.count) throw new Error("ლიდი შეიცვალა სხვა მოქმედებით. განაახლეთ გვერდი.");
+
+    const changes = diffFields(before, fields);
+    if (Object.keys(changes).length) {
+      await recordOrderEvent(tx, { orderId: id, kind: "EDITED", actor: "admin", data: { changes } });
+    }
   });
-  if (!changed.count) throw new Error("ლიდი ვერ მოიძებნა");
 
   revalidateLeads();
 }

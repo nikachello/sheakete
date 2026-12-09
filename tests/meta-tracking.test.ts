@@ -144,6 +144,7 @@ test("concurrent/repeated confirmations enqueue one purchase with the first conf
     // Untracked product: no Stock row, so no stock movements are made.
     stockMovement: { findMany: async () => [] },
     stock: { findUnique: async () => null },
+    orderEvent: { create: async () => ({}) },
   } as unknown as Prisma.TransactionClient;
   const result = await Promise.all([confirmLead(tx, order.id), confirmLead(tx, order.id)]);
   assert.deepEqual(result.sort(), [false, true]);

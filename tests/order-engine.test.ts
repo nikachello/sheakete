@@ -8,10 +8,12 @@ import {
   StageNotAllowedError,
 } from "../src/services/orders/order-engine";
 import { failedDeliveryCost, orderProductCost } from "../src/lib/order-financials";
+import { diffFields } from "../src/lib/orders/history";
 
 // In-memory stand-in for the Prisma transaction client: just enough of the
 // API the order engine uses, so stage moves can be checked end to end.
 type Movement = { productId: string; productTitle: string; orderId: string; type: string; quantity: number };
+type OrderEventRow = { kind: string; fromStatus: string | null; toStatus: string | null; actor: string; summary: string | null; data: unknown };
 type StockRow = { productId: string; quantityOnHand: number; quantity: number; quantityReserved: number; averageCost: number | null };
 
 function fakeDb(order: Partial<Order>, stock: Partial<StockRow> | null) {
@@ -29,6 +31,7 @@ function fakeDb(order: Partial<Order>, stock: Partial<StockRow> | null) {
       : null,
     movements: [] as Movement[],
     bank: [] as { amount: number; type: string; orderId: string }[],
+    events: [] as OrderEventRow[],
     meta: 0,
   };
 
@@ -71,6 +74,9 @@ function fakeDb(order: Partial<Order>, stock: Partial<StockRow> | null) {
       create: async ({ data }: { data: { amount: number; type: string; orderId: string } }) => { state.bank.push(data); return data; },
       deleteMany: async () => { const n = state.bank.length; state.bank = []; return { count: n }; },
     },
+    orderEvent: {
+      create: async ({ data }: { data: OrderEventRow }) => { state.events.push(data); return data; },
+    },
     metaConversionEvent: {
       upsert: async () => { state.meta++; return {}; },
       deleteMany: async () => { const n = state.meta; state.meta = 0; return { count: n }; },
@@ -104,6 +110,47 @@ test("confirm reserves, ship takes out, partial delivery brings the rest back", 
   assert.equal(state.order.status, "SHIPPED");
   assert.equal(state.order.cashCollected, null);
   assert.equal(state.stock!.quantityOnHand, 7);
+
+  // Every step left a history entry, in order.
+  assert.deepEqual(
+    state.events.map((e) => `${e.kind}:${e.fromStatus}->${e.toStatus}`),
+    [
+      "STAGE_CHANGED:PENDING->CONFIRMED",
+      "STAGE_CHANGED:CONFIRMED->SHIPPED",
+      "STAGE_CHANGED:SHIPPED->DELIVERED",
+      "STAGE_UNDONE:DELIVERED->SHIPPED",
+    ],
+  );
+  assert.match(state.events[2].summary!, /60\.00 ₾ · დაიტოვა 2\/3/);
+});
+
+test("call-back time is stored as data, not baked into text", async () => {
+  const { state, tx } = fakeDb({}, null);
+  const at = new Date("2026-12-12T07:00:00Z");
+  await changeStage(tx, "o1", { to: "CALLBACK", followUpAt: at, note: "evening" });
+  assert.deepEqual(state.events[0].data, { followUpAt: at.toISOString() });
+  assert.equal(state.events[0].summary, "evening");
+});
+
+test("confirming with edited details logs the before/after of each field", async () => {
+  const { state, tx } = fakeDb({}, null);
+  await changeStage(tx, "o1", { to: "CONFIRMED", details: { expectedPrice: 80, city: "Batumi" } });
+  assert.deepEqual(state.events[0].data, {
+    changes: { city: [null, "Batumi"], expectedPrice: [90, 80] },
+  });
+});
+
+test("a failed move writes no history", async () => {
+  const { state, tx } = fakeDb({}, null);
+  await assert.rejects(changeStage(tx, "o1", { to: "SHIPPED" }));
+  assert.equal(state.events.length, 0);
+});
+
+test("diffFields ignores untouched and unchanged fields", () => {
+  assert.deepEqual(
+    diffFields({ customerName: "Ana", customerPhone: "555", city: null }, { customerName: "Ana", city: undefined, expectedPrice: 5 }),
+    { expectedPrice: [null, 5] },
+  );
 });
 
 test("refused at the door returns stock and records the courier fee", async () => {

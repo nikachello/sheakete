@@ -207,6 +207,8 @@ model Order {
   // NEW: order items for combo support
   orderItems      OrderItem[]
 
+  events          OrderEvent[]
+
   @@index([status])
   @@index([type])
   @@index([paymentStatus])
@@ -214,6 +216,31 @@ model Order {
   @@index([createdAt])
   @@index([deliveredAt])
   @@index([analyticsSessionId])
+}
+
+enum OrderEventKind {
+  CREATED        // lead came in from the site, or order was created by hand
+  STAGE_CHANGED  // moved forward/sideways through the order engine
+  STAGE_UNDONE   // one step back through the order engine
+  EDITED         // details changed (name, phone, price, ...)
+  SETTLED        // included in a courier remittance
+}
+
+// Append-only history of an order. Written in the same transaction as the
+// change it describes, so the log can never disagree with the order.
+model OrderEvent {
+  id         String         @id @default(uuid())
+  orderId    String
+  order      Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdAt  DateTime       @default(now())
+  kind       OrderEventKind
+  fromStatus OrderStatus?
+  toStatus   OrderStatus?
+  actor      String         // "admin" | "website" | "system" — a user id once personal logins exist
+  summary    String?        // ready-to-show detail line, e.g. "კურიერის საფასური: 5.00 ₾"
+  data       Json?          // structured detail: inputs, { field: [before, after] } diffs
+
+  @@index([orderId, createdAt])
 }
 
 // Durable conversions: committed with the business action and retried separately.

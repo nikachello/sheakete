@@ -504,7 +504,8 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
                     const allColumns = table.getAllLeafColumns();
                     const newVisibility: VisibilityState = {};
                     allColumns.forEach((col) => {
-                      newVisibility[col.id] = false;
+                      // Fixed columns (e.g. history) stay visible.
+                      if (col.getCanHide()) newVisibility[col.id] = false;
                     });
                     setColumnVisibility(newVisibility);
                   }}
@@ -515,7 +516,7 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
               </div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-              {table.getAllLeafColumns().map((column) => (
+              {table.getAllLeafColumns().filter((c) => c.getCanHide()).map((column) => (
                 <label
                   key={column.id}
                   className="flex items-center gap-2 cursor-pointer group"

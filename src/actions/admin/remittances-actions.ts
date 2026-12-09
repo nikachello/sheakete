@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { RemittanceRepository } from "@/repositories/remittance.repository";
 import { createRemittanceSchema } from "@/validations/remittance.validation";
 import { revalidatePath } from "next/cache";
+import { formatMoney } from "@/services/orders/order-history";
 import {
   BankTransactionType,
   PaymentStatus,
@@ -83,6 +84,16 @@ export async function createRemittance(rawData: unknown) {
       if (settled.count !== data.orderIds.length) {
         throw new Error("Some orders were remitted concurrently. Refresh and retry.");
       }
+
+      await tx.orderEvent.createMany({
+        data: orders.map((o) => ({
+          orderId: o.id,
+          kind: "SETTLED" as const,
+          actor: "admin",
+          summary: `ჩარიცხვა ${formatMoney(o.actualPaidPrice ?? 0)}${data.bankReference ? ` · ${data.bankReference}` : ""}`,
+          data: { remittanceId: newRemittance.id, amount: o.actualPaidPrice ?? 0 },
+        })),
+      });
 
       return newRemittance;
     });

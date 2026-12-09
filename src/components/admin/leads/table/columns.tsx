@@ -8,6 +8,7 @@ import { Check, X, Phone, CalendarClock } from "lucide-react";
 import { cancelLead, markAsNoAnswer, scheduleCallback } from "@/actions/admin/leads-actions";
 import { useState } from "react";
 import { OrderFormDialog } from "@/components/admin/orders/OrderFormDialog";
+import { OrderHistoryButton } from "@/components/admin/orders/OrderHistoryDialog";
 import { STAGE_COLORS, STAGE_LABELS } from "@/lib/orders/stages";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -170,7 +171,10 @@ export const leadColumns: ColumnDef<Lead>[] = [
     accessorKey: "customerName",
     header: "მომხმარებელი",
     cell: ({ row }) => (
-      <div className="font-medium">{row.getValue("customerName")}</div>
+      <div className="flex items-center gap-1">
+        <OrderHistoryButton orderId={row.original.id} title={row.original.customerName} />
+        <span className="font-medium">{row.getValue("customerName")}</span>
+      </div>
     ),
   },
   {
