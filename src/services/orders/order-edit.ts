@@ -17,6 +17,7 @@ export interface OrderEdit {
   city?: string | null;
   address?: string | null;
   courierLocationId?: string | null;
+  courierId?: string | null;
   parcelWeightKg?: number | null;
   expressDelivery?: boolean;
   productId?: string | null;
@@ -40,9 +41,9 @@ const PAID_STAGES: readonly OrderStatus[] = [OrderStatus.DELIVERED, OrderStatus.
 const RETURN_FEE_STAGES: readonly OrderStatus[] = [OrderStatus.REFUSED, OrderStatus.RETURNED];
 
 /** Turns the edit into an update, enforcing what each stage allows. */
-function buildUpdate(before: Order, edit: OrderEdit): Prisma.OrderUpdateManyMutationInput {
+function buildUpdate(before: Order, edit: OrderEdit): Prisma.OrderUncheckedUpdateManyInput {
   const { cashCollected, deliveredQuantity, returnFee, ...plain } = edit;
-  const data: Prisma.OrderUpdateManyMutationInput = { ...plain };
+  const data: Prisma.OrderUncheckedUpdateManyInput = { ...plain };
   const quantity = edit.quantity ?? before.quantity;
 
   if (before.status === OrderStatus.DELIVERED) {
@@ -75,29 +76,22 @@ function buildUpdate(before: Order, edit: OrderEdit): Prisma.OrderUpdateManyMuta
     data.returnFee = returnFee;
   }
 
+  if (edit.courierId !== undefined && edit.courierId !== before.courierId && before.remittanceId) {
+    throw new StageError("ანგარიშსწორებაში მყოფ შეკვეთას კურიერი ვერ შეეცვლება");
+  }
+
   if (edit.expectedPrice !== undefined && before.status !== OrderStatus.CANCELLED && !(edit.expectedPrice > 0)) {
     throw new StageError("ფასი უნდა იყოს 0-ზე მეტი");
   }
   return data;
 }
 
-/** A remittance's total (and its bank deposit) is the sum of its orders' nets. */
-async function resyncRemittance(tx: Tx, remittanceId: string) {
-  const sum = await tx.order.aggregate({ where: { remittanceId }, _sum: { actualPaidPrice: true } });
-  const total = sum._sum.actualPaidPrice ?? 0;
-  const before = await tx.remittance.findUniqueOrThrow({ where: { id: remittanceId }, select: { totalAmount: true } });
-  await tx.remittance.update({ where: { id: remittanceId }, data: { totalAmount: total } });
-  await tx.bankTransaction.updateMany({
-    where: { remittanceId, type: BankTransactionType.IN },
-    data: { amount: total },
-  });
-  return { from: before.totalAmount, to: total };
-}
-
 /**
  * Corrects an order at any stage, keeping everything derived from it in step:
- * the courier's net, stock, the remittance + bank deposit it belongs to, and
- * the customer refund of a returned order. Logged as one EDITED history entry.
+ * the courier's net, stock, and the customer refund of a returned order.
+ * A courier settlement it belongs to is NOT changed: that is money that
+ * actually moved; the settlement's expected amount (and gap) follow instead.
+ * Logged as one EDITED history entry.
  *
  * `expectedUpdatedAt` is the version the person was looking at: if the order
  * changed since, the edit is refused instead of silently overwriting.
@@ -120,10 +114,6 @@ export async function editOrder(
   await syncOrderStock(tx, after);
 
   const notes: string[] = [];
-  if (after.remittanceId && after.actualPaidPrice !== before.actualPaidPrice) {
-    const r = await resyncRemittance(tx, after.remittanceId);
-    notes.push(`ჩარიცხვის ჯამი: ${formatMoney(r.from)} → ${formatMoney(r.to)}`);
-  }
   if (after.status === OrderStatus.RETURNED) {
     const refund = after.cashCollected ?? after.expectedPrice;
     const updated = await tx.bankTransaction.updateMany({

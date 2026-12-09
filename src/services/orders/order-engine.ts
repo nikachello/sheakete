@@ -7,6 +7,7 @@ import {
   StockMovementType,
   type Order,
 } from "@prisma-client";
+import { defaultCourierId } from "@/services/couriers/default-courier";
 import { canMove, isLeadStage, STAGE_LABELS } from "@/lib/orders/stages";
 import { enqueueConversion } from "@/lib/meta/outbox";
 import { diffFields, type OrderActor, type OrderEventData } from "@/lib/orders/history";
@@ -47,7 +48,7 @@ export type StageChange =
   | { to: "CALLBACK"; followUpAt: Date; note?: string }
   | { to: "CANCELLED"; reason?: string }
   | { to: "CONFIRMED"; details?: OrderDetailsInput }
-  | { to: "SHIPPED" }
+  | { to: "SHIPPED"; courierId?: string }
   | { to: "DELIVERED"; deliveredQuantity?: number; cashCollected?: number }
   | { to: "REFUSED"; returnFee: number }
   | { to: "RETURNED"; returnFee?: number };
@@ -61,8 +62,8 @@ function prependNote(existing: string | null, line: string | undefined) {
   return existing ? `${clean}\n\n${existing}` : clean;
 }
 
-function forwardData(order: Order, change: StageChange, now: Date): Prisma.OrderUpdateManyMutationInput {
-  const data: Prisma.OrderUpdateManyMutationInput = {
+function forwardData(order: Order, change: StageChange, now: Date): Prisma.OrderUncheckedUpdateManyInput {
+  const data: Prisma.OrderUncheckedUpdateManyInput = {
     status: change.to,
     // Rescheduling a call-back keeps the original undo target.
     previousStatus: change.to === order.status ? order.previousStatus : order.status,
@@ -89,6 +90,7 @@ function forwardData(order: Order, change: StageChange, now: Date): Prisma.Order
       break;
     }
     case "SHIPPED":
+      if (change.courierId) data.courierId = change.courierId;
       break;
     case "DELIVERED": {
       const kept = change.deliveredQuantity ?? order.quantity;
@@ -124,8 +126,8 @@ function forwardData(order: Order, change: StageChange, now: Date): Prisma.Order
   return data;
 }
 
-function undoData(order: Order, back: OrderStatus): Prisma.OrderUpdateManyMutationInput {
-  const data: Prisma.OrderUpdateManyMutationInput = { status: back, previousStatus: null };
+function undoData(order: Order, back: OrderStatus): Prisma.OrderUncheckedUpdateManyInput {
+  const data: Prisma.OrderUncheckedUpdateManyInput = { status: back, previousStatus: null };
   if (isLeadStage(back)) data.type = OrderType.LEAD;
   else if (ORDER_TYPE_STAGES.includes(back)) data.type = OrderType.ORDER;
   if (back !== "CALLBACK") data.followUpAt = null;
@@ -147,7 +149,7 @@ function undoData(order: Order, back: OrderStatus): Prisma.OrderUpdateManyMutati
   return data;
 }
 
-async function compareAndSet(tx: Tx, order: Order, data: Prisma.OrderUpdateManyMutationInput) {
+async function compareAndSet(tx: Tx, order: Order, data: Prisma.OrderUncheckedUpdateManyInput) {
   const changed = await tx.order.updateMany({
     where: { id: order.id, status: order.status, updatedAt: order.updatedAt },
     data,
@@ -211,6 +213,10 @@ export async function changeStage(
   const order = await load(tx, orderId);
   if (!canMove(order.status, change.to)) {
     throw new StageNotAllowedError(`${label(order.status)} → ${label(change.to)} დაუშვებელია`);
+  }
+  if (change.to === "SHIPPED" && !change.courierId && !order.courierId) {
+    // Handed to a courier: the default one unless chosen, so its account is complete.
+    change = { ...change, courierId: await defaultCourierId(tx) };
   }
   if (change.to === "CONFIRMED") {
     // No cost entered → snapshot the stock's average cost now, so profit is

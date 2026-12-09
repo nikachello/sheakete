@@ -27,7 +27,7 @@ const menuItems = [
   { label: "დღეს", icon: CalendarCheck, href: "/admin/today" },
   { label: "ლიდები", icon: Users, href: "/admin/leads" },
   { label: "შეკვეთები", icon: ShoppingCart, href: "/admin/orders" },
-  { label: "ჩარიცხვები", icon: Banknote, href: "/admin/remittances" },
+  { label: "კურიერთან ანგარიში", icon: Banknote, href: "/admin/remittances" },
   { label: "მარაგები", icon: Package, href: "/admin/stocks" },
   { label: "შესყიდვები", icon: Container, href: "/admin/purchases" },
   { label: "მიმოხილვა", icon: LayoutDashboard, href: "/admin/dashboard" },

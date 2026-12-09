@@ -73,6 +73,7 @@ export const orderEditSchema = z
     city: nullableText(100),
     address: nullableText(500),
     courierLocationId: z.string().min(1).max(64).nullable().optional(),
+    courierId: z.string().uuid().nullable().optional(),
     parcelWeightKg: z.number().positive().finite().max(1000).nullable().optional(),
     expressDelivery: z.boolean().optional(),
     productId: z.string().max(128).nullable().optional(),

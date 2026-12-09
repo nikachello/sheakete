@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { BankReconciliation } from "@/types/financial.types";
-import { BankTransactionType, FounderLoanType, Payer } from "@prisma-client";
+import { BankTransactionType, FounderLoanType, Payer, SettlementDirection } from "@prisma-client";
 
 export class BankReconciliationService {
   /**
@@ -35,8 +35,10 @@ export class BankReconciliationService {
   async reconcileBankBalance(): Promise<BankReconciliation> {
     const calculated = await this.getCurrentBankBalance();
 
-    const [remittances, expenses, founderRepayments, refunds, purchasePayments] = await Promise.all([
-      prisma.remittance.aggregate({ _sum: { totalAmount: true } }),
+    const [remittances, courierPayments, expenses, founderRepayments, refunds, purchasePayments] = await Promise.all([
+      // Courier transfers to us, and our payments to couriers (their invoices).
+      prisma.remittance.aggregate({ where: { direction: SettlementDirection.FROM_COURIER }, _sum: { totalAmount: true } }),
+      prisma.remittance.aggregate({ where: { direction: SettlementDirection.TO_COURIER }, _sum: { totalAmount: true } }),
       prisma.expense.aggregate({
         where: { paidFromBank: true },
         _sum: { amount: true },
@@ -59,13 +61,14 @@ export class BankReconciliationService {
     ]);
 
     const remittancesTotal = remittances._sum.totalAmount || 0;
+    const courierPaymentsTotal = courierPayments._sum.totalAmount || 0;
     const expensesTotal = expenses._sum.amount || 0;
     const repaymentsTotal = founderRepayments._sum.amount || 0;
     const refundsTotal = refunds._sum.amount || 0;
     const purchasesTotal = purchasePayments._sum.amount || 0;
 
     const expected =
-      remittancesTotal - expensesTotal - repaymentsTotal - refundsTotal - purchasesTotal;
+      remittancesTotal - courierPaymentsTotal - expensesTotal - repaymentsTotal - refundsTotal - purchasesTotal;
     const discrepancy = calculated - expected;
 
     return {
@@ -79,6 +82,7 @@ export class BankReconciliationService {
         founderRepayments: repaymentsTotal,
         customerRefunds: refundsTotal,
         purchasePayments: purchasesTotal,
+        courierPayments: courierPaymentsTotal,
       },
     };
   }

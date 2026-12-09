@@ -107,6 +107,9 @@ function fakeDb(order: Partial<Order>, stock: Partial<StockRow> | null) {
     orderEvent: {
       create: async ({ data }: { data: OrderEventRow }) => { state.events.push(data); return data; },
     },
+    courier: {
+      findFirst: async () => ({ id: "c1" }),
+    },
     metaConversionEvent: {
       upsert: async () => { state.meta++; return {}; },
       deleteMany: async () => { const n = state.meta; state.meta = 0; return { count: n }; },
@@ -258,18 +261,31 @@ test("fixing the delivery fee on a delivered order recomputes the courier's net"
   assert.deepEqual(last.data, { changes: { shippingFee: [6, 8], actualPaidPrice: [84, 82] } });
 });
 
-test("editing a remitted order moves the remittance total and its bank deposit", async () => {
+test("editing a settled order leaves the money that actually moved alone", async () => {
   const { state, tx } = await deliveredOrder();
-  // Settle it together with another order worth 50.
   state.order = { ...state.order, remittanceId: "r1" } as Order;
   state.remittance = { id: "r1", totalAmount: 134, otherNet: 50 };
   state.bank.push({ amount: 134, type: "IN", remittanceId: "r1" });
 
   await editOrder(tx, "o1", { shippingFee: 7, additionalCosts: 2 }, state.order.updatedAt);
   assert.equal(state.order.actualPaidPrice, 81);
-  assert.equal(state.remittance.totalAmount, 131);
-  assert.deepEqual(state.bank.map((b) => b.amount), [131]);
-  assert.match(state.events.at(-1)!.summary!, /134\.00 ₾ → 131\.00 ₾/);
+  assert.equal(state.remittance.totalAmount, 134, "the transfer is a fact");
+  assert.deepEqual(state.bank.map((b) => b.amount), [134]);
+
+  // ...and its courier can't be swapped any more.
+  await assert.rejects(editOrder(tx, "o1", { courierId: "c2" }, state.order.updatedAt), StageError);
+});
+
+test("shipping assigns the default courier unless one is chosen", async () => {
+  const a = fakeDb({}, null);
+  await changeStage(a.tx, "o1", { to: "CONFIRMED" });
+  await changeStage(a.tx, "o1", { to: "SHIPPED" });
+  assert.equal((a.state.order as Order & { courierId: string }).courierId, "c1");
+
+  const b = fakeDb({}, null);
+  await changeStage(b.tx, "o1", { to: "CONFIRMED" });
+  await changeStage(b.tx, "o1", { to: "SHIPPED", courierId: "c9" });
+  assert.equal((b.state.order as Order & { courierId: string }).courierId, "c9");
 });
 
 test("changing quantity on a shipped order moves stock by the difference", async () => {

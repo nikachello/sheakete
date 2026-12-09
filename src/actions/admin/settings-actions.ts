@@ -16,6 +16,7 @@ import {
   syncPlaces,
   SyncRefusedError,
 } from "@/services/settings/courier.service";
+import { listCouriers } from "@/services/couriers/settlement.service";
 import { applyCostRepair, listUnitCosts, planCostRepair, type CostRepairPlan } from "@/services/orders/cost-fill";
 
 type Result<T = undefined> = { success: true; data?: T } | { success: false; error: string };
@@ -38,6 +39,8 @@ export type CourierSetup = {
   productWeights: Record<string, number>;
   /** productId → stock average unit cost, to suggest an order's cost. */
   unitCosts: Record<string, number>;
+  /** Active couriers; a picker shows only when there is more than one. */
+  couriers: { id: string; name: string; isDefault: boolean }[];
   originMunicipality: string;
   defaultUnitWeightKg: number;
   fallbackDeliveryFee: number;
@@ -46,11 +49,12 @@ export type CourierSetup = {
 /** Everything the order form needs to price delivery. */
 export async function getCourierSetup(): Promise<CourierSetup> {
   await requireAdmin();
-  const [places, rates, productWeights, settings, unitCosts] = await Promise.all([
-    listActivePlaces(), listRates(), listProductWeights(), getSettings(), listUnitCosts(),
+  const [places, rates, productWeights, settings, unitCosts, couriers] = await Promise.all([
+    listActivePlaces(), listRates(), listProductWeights(), getSettings(), listUnitCosts(), listCouriers(),
   ]);
   return {
     places, rates, productWeights, unitCosts,
+    couriers: couriers.filter((c) => c.active).map(({ id, name, isDefault }) => ({ id, name, isDefault })),
     originMunicipality: settings.originMunicipality,
     defaultUnitWeightKg: settings.defaultUnitWeightKg,
     fallbackDeliveryFee: settings.fallbackDeliveryFee,

@@ -224,6 +224,9 @@ model Order {
 
   remittanceId    String?
   remittance      Remittance?   @relation(fields: [remittanceId], references: [id])
+  // Who carries the parcel; set when shipped (default courier) or by hand.
+  courierId       String?
+  courier         Courier?      @relation(fields: [courierId], references: [id])
   stockMovements  StockMovement[]
   refundTransaction BankTransaction? @relation(name: "OrderRefund")
 
@@ -243,6 +246,7 @@ model Order {
   @@index([createdAt])
   @@index([deliveredAt])
   @@index([analyticsSessionId])
+  @@index([courierId])
 }
 
 // Shop-level settings as key/value rows. Keys, types and defaults are defined
@@ -374,15 +378,45 @@ model OrderItem {
   @@index([productId])
 }
 
+// A settlement with a courier: money that actually moved between us.
+// FROM_COURIER = they transferred to us (bank IN); TO_COURIER = we paid them,
+// e.g. their invoice for delivery / refusal fees (bank OUT). Orders linked to
+// a FROM_COURIER settlement are the ones it covers (for matching statements).
 model Remittance {
   id               String            @id @default(uuid())
   createdAt        DateTime          @default(now())
+  courierId        String?
+  courier          Courier?          @relation(fields: [courierId], references: [id])
+  direction        SettlementDirection @default(FROM_COURIER)
+  /// Did the courier keep its fees out of this transfer? (sets what was expected)
+  feesDeducted     Boolean           @default(true)
+  /// Amount that actually moved in the bank.
   totalAmount      Float
   bankReference    String?
   dateReceived     DateTime          @default(now())
   notes            String?
   orders           Order[]
   bankTransactions BankTransaction[] @relation(name: "RemittanceBankTransactions")
+
+  @@index([courierId])
+}
+
+enum SettlementDirection {
+  FROM_COURIER
+  TO_COURIER
+}
+
+// A delivery company. Tariffs/places in settings belong to the default one.
+model Courier {
+  id           String       @id @default(uuid())
+  createdAt    DateTime     @default(now())
+  name         String
+  active       Boolean      @default(true)
+  isDefault    Boolean      @default(false)
+  /// Usual billing: fees kept out of transfers (true) or invoiced separately (false). Only a form default.
+  deductsFees  Boolean      @default(true)
+  orders       Order[]
+  settlements  Remittance[]
 }
 
 model Expense {

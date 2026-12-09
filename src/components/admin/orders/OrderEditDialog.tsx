@@ -46,6 +46,7 @@ function initialForm(o: Order) {
     parcelWeightKg: str(o.parcelWeightKg),
     expressDelivery: o.expressDelivery,
     notes: str(o.notes),
+    courierId: str(o.courierId),
     cashCollected: str(o.cashCollected ?? (o.status === "DELIVERED" || o.status === "RETURNED" ? o.expectedPrice : null)),
     deliveredQuantity: str(o.deliveredQuantity ?? o.quantity),
     returnFee: str(o.returnFee),
@@ -125,6 +126,7 @@ export function OrderEditButton({ order }: { order: Order }) {
       parcelWeightKg: f.parcelWeightKg.trim() ? num(f.parcelWeightKg) : null,
       expressDelivery: express,
       notes: f.notes,
+      ...(f.courierId !== str(order.courierId) ? { courierId: f.courierId || null } : {}),
       ...(paid && f.cashCollected.trim() ? { cashCollected: num(f.cashCollected) } : {}),
       ...(order.status === "DELIVERED" ? { deliveredQuantity: parseInt(f.deliveredQuantity) || null } : {}),
       ...(hasReturnFee ? { returnFee: num(f.returnFee || "0") } : {}),
@@ -273,6 +275,16 @@ export function OrderEditButton({ order }: { order: Order }) {
               </Field>
             )}
 
+            {(courier?.couriers.length ?? 0) > 1 && (
+              <Field label="კურიერი" hint={order.remittanceId ? "ანგარიშსწორებაშია — ვერ შეიცვლება" : !f.courierId ? "გაგზავნისას — ძირითადი" : null}>
+                <select className="h-9 w-full rounded-md border bg-transparent px-2 text-sm" value={f.courierId}
+                  disabled={!!order.remittanceId} onChange={(e) => set("courierId", e.target.value)}>
+                  <option value="">—</option>
+                  {courier!.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}{c.isDefault ? " (ძირითადი)" : ""}</option>)}
+                </select>
+              </Field>
+            )}
+
             <Field label="შენიშვნა" className="sm:col-span-2">
               <Textarea rows={2} value={f.notes} onChange={(e) => set("notes", e.target.value)} />
             </Field>
@@ -287,7 +299,7 @@ export function OrderEditButton({ order }: { order: Order }) {
               </p>
               {netChanged && order.remittanceId && (
                 <p className="text-amber-700">
-                  შეკვეთა უკვე ჩარიცხვაშია — ჩარიცხვის ჯამი და ბანკის ჩანაწერი შესაბამისად შეიცვლება.
+                  შეკვეთა უკვე ანგარიშსწორებაშია. ჩარიცხული თანხა არ შეიცვლება (ეს რეალური ფაქტია) — შეიცვლება მოსალოდნელი თანხა და სხვაობა.
                 </p>
               )}
               {order.status === "RETURNED" && (
@@ -320,7 +332,7 @@ export function OrderEditButton({ order }: { order: Order }) {
               className="text-red-600 hover:text-red-700 hover:bg-red-50"
               onClick={() => setConfirmDelete(true)}
               disabled={busy || !!order.remittanceId}
-              title={order.remittanceId ? "ჩარიცხვაში მყოფი შეკვეთა ვერ წაიშლება" : undefined}
+              title={order.remittanceId ? "ანგარიშსწორებაში მყოფი შეკვეთა ვერ წაიშლება" : undefined}
             >
               შეკვეთის წაშლა
             </Button>

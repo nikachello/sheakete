@@ -54,5 +54,6 @@ export interface BankReconciliation {
     founderRepayments: number;
     customerRefunds: number;
     purchasePayments: number;
+    courierPayments: number;
   };
 }
