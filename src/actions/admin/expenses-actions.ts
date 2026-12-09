@@ -145,6 +145,39 @@ export async function createExpense(rawData: unknown) {
   }
 }
 
+/**
+ * Removes an expense entered by mistake, together with its payment: the bank
+ * OUT (company paid) or the founder-loan record (founder paid). Automatic
+ * Meta months are refused — the next sync would only bring them back.
+ */
+export async function deleteExpense(rawId: unknown) {
+  try {
+    await requireAdmin();
+    const id = z.string().uuid().parse(rawId);
+    const removed = await prisma.$transaction(async (tx) => {
+      const expense = await tx.expense.findUnique({ where: { id } });
+      if (!expense) return "missing" as const;
+      if (expense.reference?.startsWith("meta-ads:")) return "auto" as const;
+      await tx.bankTransaction.deleteMany({ where: { expenseId: id } });
+      await tx.founderLoanTransaction.deleteMany({ where: { expenseId: id } });
+      await tx.expense.delete({ where: { id } });
+      return expense;
+    });
+    if (removed === "missing") return { success: false, error: "ხარჯი უკვე წაშლილია" };
+    if (removed === "auto") {
+      return { success: false, error: "ეს Meta-დან ავტომატურად მოდის — წაშლის შემდეგ ისევ დაბრუნდება" };
+    }
+    console.info("Expense deleted:", JSON.stringify(removed));
+
+    revalidatePath("/admin/expenses");
+    revalidatePath("/admin/finances");
+    return { success: true };
+  } catch (error) {
+    console.error("Failed to delete expense:", error);
+    return { success: false, error: "წაშლა ვერ მოხერხდა" };
+  }
+}
+
 export async function getFounderLoanBalance() {
   try {
     await requireAdmin();

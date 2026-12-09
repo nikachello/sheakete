@@ -72,8 +72,16 @@ export function MetaAdsCard({ accountId, payer, status, campaigns, products, mon
   const [msg, setMsg] = useState<Msg>(null);
 
   const save = async () => {
-    setBusy(true);
     setMsg(null);
+    if (!/^((act_)?\d{5,25})?$/.test(account.trim())) {
+      return setMsg({
+        ok: false,
+        text: account.trim().startsWith("EAA")
+          ? "ეს წვდომის ტოკენია — ის სერვერზე META_ADS_ACCESS_TOKEN-ში ჩაიწერება. აქ ანგარიშის ID (ციფრები) შეიყვანეთ."
+          : "ანგარიშის ID მხოლოდ ციფრებია, მაგ. act_1234567890",
+      });
+    }
+    setBusy(true);
     const res = await saveSettings({ metaAdAccountId: account.trim(), metaAdsPayer: payerValue });
     setBusy(false);
     setMsg(res.success ? { ok: true, text: "შენახულია" } : { ok: false, text: res.error });
