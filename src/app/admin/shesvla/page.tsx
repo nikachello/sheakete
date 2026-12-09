@@ -19,7 +19,7 @@ export default function LoginPage() {
         setError(res.error);
         return;
       }
-      router.push("/admin/dashboard");
+      router.push("/admin/today");
       router.refresh();
     } catch {
       setError("დაფიქსირდა შეცდომა. სცადეთ თავიდან.");

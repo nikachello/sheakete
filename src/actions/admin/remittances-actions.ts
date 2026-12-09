@@ -100,6 +100,7 @@ export async function createRemittance(rawData: unknown) {
 
     revalidatePath("/admin/remittances");
     revalidatePath("/admin/dashboard");
+    revalidatePath("/admin/today");
     revalidatePath("/admin/finances");
 
     return { success: true, data: remittance };

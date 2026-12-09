@@ -34,6 +34,7 @@ function revalidateOrders() {
   revalidatePath("/admin/orders");
   revalidatePath("/admin/leads");
   revalidatePath("/admin/dashboard");
+  revalidatePath("/admin/today");
   revalidatePath("/admin/stocks");
   revalidatePath("/admin/finances");
   revalidatePath("/admin/remittances");

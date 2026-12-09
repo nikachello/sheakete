@@ -59,14 +59,16 @@ export class StockManagerService {
     const movements = await prisma.stockMovement.findMany({
       where: {
         productId,
-        type: StockMovementType.SALE,
+        type: { in: [StockMovementType.SALE, StockMovementType.RETURN] },
         createdAt: { gte: thirtyDaysAgo },
       },
     });
 
-    const totalSold = movements.reduce(
-      (sum, m) => sum + Math.abs(m.quantity),
-      0
+    // Net units sold: SALE rows are negative (stock out), RETURN rows positive
+    // (refused / partial / returned parcels coming back).
+    const totalSold = Math.max(
+      0,
+      -movements.reduce((sum, m) => sum + m.quantity, 0)
     );
 
     return totalSold / 30; // Units per day

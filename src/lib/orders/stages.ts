@@ -9,7 +9,7 @@ export const ORDER_STAGES: readonly OrderStatus[] = ["CONFIRMED", "SHIPPED", "DE
 /** Forward moves a person can make from each stage. Undo is separate (one step back). */
 export const NEXT_STAGES: Record<OrderStatus, readonly OrderStatus[]> = {
   PENDING: ["NO_ANSWER", "CALLBACK", "CONFIRMED", "CANCELLED"],
-  NO_ANSWER: ["CALLBACK", "CONFIRMED", "CANCELLED"],
+  NO_ANSWER: ["NO_ANSWER", "CALLBACK", "CONFIRMED", "CANCELLED"], // NO_ANSWER → NO_ANSWER = another unanswered try
   CALLBACK: ["CALLBACK", "NO_ANSWER", "CONFIRMED", "CANCELLED"], // CALLBACK → CALLBACK = reschedule
   CONFIRMED: ["SHIPPED", "CANCELLED"],
   SHIPPED: ["DELIVERED", "REFUSED"],

@@ -96,17 +96,30 @@ function CallbackDialog({ lead, open, onOpenChange }: { lead: Lead; open: boolea
   );
 }
 
-function ActionsCell({ lead }: { lead: Lead }) {
+/** Call outcomes for one lead. Also used on the Today screen. */
+export function LeadActions({ lead }: { lead: Lead }) {
   const [convertDialogOpen, setConvertDialogOpen] = useState(false);
   const [callbackOpen, setCallbackOpen] = useState(false);
 
-  const handleNoAnswer = async () => {
-    await markAsNoAnswer(lead.id);
+  const [busy, setBusy] = useState(false);
+
+  // One click = one action: the busy flag stops a double click logging two tries.
+  const run = async (action: () => Promise<{ success: boolean; error?: string }>) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await action();
+      if (!res.success) alert(res.error ?? "შეცდომა");
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const handleCancel = async () => {
+  const handleNoAnswer = () => run(() => markAsNoAnswer(lead.id));
+
+  const handleCancel = () => {
     if (confirm("დარწმუნებული ხართ რომ გსურთ ლიდის გაუქმება?")) {
-      await cancelLead(lead.id);
+      return run(() => cancelLead(lead.id));
     }
   };
 
@@ -126,12 +139,11 @@ function ActionsCell({ lead }: { lead: Lead }) {
         დადასტურება
       </Button>
 
-      {lead.status !== "NO_ANSWER" && (
-        <Button size="sm" variant="outline" onClick={handleNoAnswer}>
-          <Phone className="w-4 h-4 mr-1" />
-          არ პასუხობს
-        </Button>
-      )}
+      {/* On a NO_ANSWER lead this records another unanswered try. */}
+      <Button size="sm" variant="outline" onClick={handleNoAnswer}>
+        <Phone className="w-4 h-4 mr-1" />
+        {lead.status === "NO_ANSWER" ? "ისევ არ პასუხობს" : "არ პასუხობს"}
+      </Button>
 
       <Button size="sm" variant="outline" onClick={() => setCallbackOpen(true)}>
         <CalendarClock className="w-4 h-4 mr-1" />
@@ -241,6 +253,6 @@ export const leadColumns: ColumnDef<Lead>[] = [
   {
     id: "actions",
     header: "ქმედებები",
-    cell: ({ row }) => <ActionsCell lead={row.original} />,
+    cell: ({ row }) => <LeadActions lead={row.original} />,
   },
 ];

@@ -26,6 +26,11 @@ export function GeneralSettingsForm({ settings, municipalities }: { settings: Se
   const [origin, setOrigin] = useState(settings.originMunicipality);
   const [unitWeight, setUnitWeight] = useState(String(settings.defaultUnitWeightKg));
   const [fallbackFee, setFallbackFee] = useState(String(settings.fallbackDeliveryFee));
+  const [timeZone, setTimeZone] = useState(settings.timeZone);
+  const [callMin, setCallMin] = useState(String(settings.callWithinMinutes));
+  const [shipHours, setShipHours] = useState(String(settings.shipWithinHours));
+  const [transitDays, setTransitDays] = useState(String(settings.transitAlertDays));
+  const [remitDays, setRemitDays] = useState(String(settings.remittanceAlertDays));
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -39,6 +44,11 @@ export function GeneralSettingsForm({ settings, municipalities }: { settings: Se
       originMunicipality: origin,
       defaultUnitWeightKg: num(unitWeight),
       fallbackDeliveryFee: num(fallbackFee),
+      timeZone,
+      callWithinMinutes: num(callMin),
+      shipWithinHours: num(shipHours),
+      transitAlertDays: num(transitDays),
+      remittanceAlertDays: num(remitDays),
     });
     setBusy(false);
     setStatus(res.success ? { ok: true, text: "შენახულია" } : { ok: false, text: res.error });
@@ -76,6 +86,27 @@ export function GeneralSettingsForm({ settings, municipalities }: { settings: Se
 
           <Field id="fallbackFee" label="მიწოდების საფასური — სიაში არარსებული ადგილი" hint="როცა ადგილი ხელით იწერება და კურიერის სიაში ვერ მოიძებნა. 0 = არ ჩაიწეროს.">
             <Input id="fallbackFee" type="number" step="0.01" min={0} value={fallbackFee} onChange={(e) => setFallbackFee(e.target.value)} />
+          </Field>
+
+          <Field id="timeZone" label="დროის სარტყელი" hint="საიდან იწყება „დღეს“. მაგ. Asia/Tbilisi.">
+            <Input id="timeZone" value={timeZone} onChange={(e) => setTimeZone(e.target.value)} />
+          </Field>
+
+          <div className="sm:col-span-2 border-t pt-4">
+            <h3 className="text-sm font-semibold">„დღეს“ ეკრანის გაფრთხილებები</h3>
+          </div>
+
+          <Field id="callMin" label="ახალ ლიდს დავურეკოთ (წუთში)">
+            <Input id="callMin" type="number" min={5} value={callMin} onChange={(e) => setCallMin(e.target.value)} />
+          </Field>
+          <Field id="shipHours" label="დადასტურებული გაიგზავნოს (საათში)">
+            <Input id="shipHours" type="number" min={1} value={shipHours} onChange={(e) => setShipHours(e.target.value)} />
+          </Field>
+          <Field id="transitDays" label="კურიერთან გადამოწმება (დღის შემდეგ)">
+            <Input id="transitDays" type="number" min={1} value={transitDays} onChange={(e) => setTransitDays(e.target.value)} />
+          </Field>
+          <Field id="remitDays" label="კურიერის ჩარიცხვა დაგვიანებულია (დღის შემდეგ)">
+            <Input id="remitDays" type="number" min={1} value={remitDays} onChange={(e) => setRemitDays(e.target.value)} />
           </Field>
 
           <div className="sm:col-span-2 flex items-center gap-3">

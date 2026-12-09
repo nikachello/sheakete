@@ -11,21 +11,28 @@ import {
   Activity,
   LogOut,
   Settings,
+  CalendarCheck,
+  Banknote,
+  Receipt,
+  TrendingUp,
+  Target,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { logoutAdmin } from "@/actions/admin/auth-actions";
 import { useState } from "react";
 
+// Daily work first, then money, then marketing and setup.
 const menuItems = [
-  { label: "Analytics", icon: Activity, href: "/admin/analytics" },
-  { label: "Meta tracking", icon: Activity, href: "/admin/tracking" },
-  { label: "მთავარი", icon: LayoutDashboard, href: "/admin/dashboard" },
+  { label: "დღეს", icon: CalendarCheck, href: "/admin/today" },
   { label: "ლიდები", icon: Users, href: "/admin/leads" },
   { label: "შეკვეთები", icon: ShoppingCart, href: "/admin/orders" },
-  { label: "ჩარიცხვები", icon: ShoppingCart, href: "/admin/remittances" },
+  { label: "ჩარიცხვები", icon: Banknote, href: "/admin/remittances" },
   { label: "მარაგები", icon: Package, href: "/admin/stocks" },
-  { label: "ფინანსები", icon: Package, href: "/admin/finances" },
-  { label: "ხარჯები", icon: Package, href: "/admin/expenses" },
+  { label: "მიმოხილვა", icon: LayoutDashboard, href: "/admin/dashboard" },
+  { label: "ფინანსები", icon: TrendingUp, href: "/admin/finances" },
+  { label: "ხარჯები", icon: Receipt, href: "/admin/expenses" },
+  { label: "Analytics", icon: Activity, href: "/admin/analytics" },
+  { label: "Meta tracking", icon: Target, href: "/admin/tracking" },
   { label: "პარამეტრები", icon: Settings, href: "/admin/settings" },
 ] as { label: string; icon: typeof Activity; href: string; badge?: number }[];
 

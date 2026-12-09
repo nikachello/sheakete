@@ -2,6 +2,15 @@
 // Storage lives in src/services/settings; nothing here touches the database.
 import { z } from "zod";
 
+function isTimeZone(tz: string) {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Every shop-level setting, with its default. Stored one row per key in the
  * Setting table; a missing or invalid row falls back to the default here, so
@@ -12,6 +21,21 @@ export const settingsSchema = z.object({
   shopName: z.string().trim().min(1).max(60).default("Sheakete"),
   /** Turnover tax, % of revenue (e.g. 1 for Georgian small-business status). 0 = not tracked. */
   turnoverTaxRate: z.number().finite().min(0).max(100).default(0),
+  /** The shop's time zone: decides where "today" starts (servers run in UTC). */
+  timeZone: z
+    .string()
+    .trim()
+    .refine(isTimeZone, "უცნობი დროის სარტყელი")
+    .default("Asia/Tbilisi"),
+
+  /** Today screen: a new lead not called within this many minutes is flagged. */
+  callWithinMinutes: z.number().int().min(5).max(24 * 60).default(60),
+  /** Today screen: a confirmed order waiting longer than this is late to ship. */
+  shipWithinHours: z.number().int().min(1).max(24 * 14).default(24),
+  /** Today screen: a parcel with the courier longer than this needs checking. */
+  transitAlertDays: z.number().int().min(1).max(60).default(5),
+  /** Today screen: delivered money not remitted by the courier after this is overdue. */
+  remittanceAlertDays: z.number().int().min(1).max(60).default(7),
 
   /** Where parcels are sent from: decides "same city" / "local village" zones. */
   originMunicipality: z.string().trim().min(1).max(80).default("თბილისი"),
