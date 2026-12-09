@@ -40,6 +40,38 @@ export interface NetPosition {
   reconciliationGap: number;
 }
 
+/** Money still to come in (a forecast: not part of net worth). */
+export interface ExpectedIncome {
+  /** Parcels out with couriers, not delivered yet. */
+  onTheWay: { count: number; cash: number; courierFees: number; net: number };
+  /** Confirmed orders not shipped yet. */
+  toShip: { count: number; value: number };
+  /** Courier balance now + net of parcels on the way. */
+  fromCouriers: number;
+}
+
+async function expectedIncome(courierBalance: number): Promise<ExpectedIncome> {
+  const [shipped, confirmed] = await Promise.all([
+    prisma.order.aggregate({
+      where: { status: OrderStatus.SHIPPED },
+      _count: true,
+      _sum: { expectedPrice: true, shippingFee: true, additionalCosts: true },
+    }),
+    prisma.order.aggregate({
+      where: { status: OrderStatus.CONFIRMED },
+      _count: true,
+      _sum: { expectedPrice: true },
+    }),
+  ]);
+  const cash = shipped._sum.expectedPrice ?? 0;
+  const courierFees = (shipped._sum.shippingFee ?? 0) + (shipped._sum.additionalCosts ?? 0);
+  return {
+    onTheWay: { count: shipped._count, cash, courierFees, net: cash - courierFees },
+    toShip: { count: confirmed._count, value: confirmed._sum.expectedPrice ?? 0 },
+    fromCouriers: courierBalance + cash - courierFees,
+  };
+}
+
 async function netPosition(taxRate: number): Promise<NetPosition> {
   const [bank, accounts, stocks, shipped, purchases, loan, reconciliation, deliveredAll, taxPaid] = await Promise.all([
     bankReconciliation.getCurrentBankBalance(),
@@ -118,6 +150,7 @@ export interface FinanceReport {
   current: PeriodFinancials;
   previous: PeriodFinancials;
   position: NetPosition;
+  expected: ExpectedIncome;
   history: HistoryRow[];
   /** Months the picker offers, newest first. */
   months: YearMonth[];
@@ -160,9 +193,11 @@ export async function getFinanceReport(requested: YearMonth | null, now = new Da
     return { year: r.year, month: r.month };
   });
 
+  const expected = await expectedIncome(position.couriers);
+
   return {
     selected: { year: sel.year, month: sel.month, start: sel.start, end: win.end, partial: win.partial },
     comparison: { year: prev.year, month: prev.month, start: win.compareStart, end: win.compareEnd, partial: win.partial },
-    current, previous, position, history, months, timeZone,
+    current, previous, position, expected, history, months, timeZone,
   };
 }

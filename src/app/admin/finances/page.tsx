@@ -52,7 +52,7 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
   await requireAdmin();
   const { month } = await searchParams;
   const r = await getFinanceReport(parseYearMonth(month));
-  const { current: c, previous: p, position: pos, selected, comparison } = r;
+  const { current: c, previous: p, position: pos, expected: exp, selected, comparison } = r;
   const partial = selected.partial;
   const day = (d: Date) => d.toLocaleDateString("ka-GE", { timeZone: r.timeZone, day: "numeric", month: "short" });
   // In a running month expenses are booked per month, so only order results compare fairly.
@@ -192,6 +192,37 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
           </CardContent>
         </Card>
       </div>
+
+      {/* Money still to come (forecast, not counted in net worth) */}
+      <Card>
+        <CardHeader><CardTitle>მოსალოდნელი შემოსავალი</CardTitle></CardHeader>
+        <CardContent>
+          <div className="grid gap-4 sm:grid-cols-3 text-sm">
+            <div className="rounded-md border p-3">
+              <div className="text-zinc-500">გზაშია ({exp.onTheWay.count} ამანათი)</div>
+              <div className="text-xl font-bold mt-1">{money(exp.onTheWay.net)}</div>
+              <div className="text-xs text-zinc-500 mt-1">
+                ასაღები {money(exp.onTheWay.cash)} − კურიერის საფასური {money(exp.onTheWay.courierFees)}
+              </div>
+            </div>
+            <div className="rounded-md border p-3">
+              <div className="text-zinc-500">გასაგზავნი ({exp.toShip.count} შეკვეთა)</div>
+              <div className="text-xl font-bold mt-1">{money(exp.toShip.value)}</div>
+              <div className="text-xs text-zinc-500 mt-1">დადასტურებული, ჯერ არ გაგზავნილა</div>
+            </div>
+            <div className="rounded-md border p-3 bg-zinc-50">
+              <div className="text-zinc-500">სულ მოსალოდნელი კურიერებისგან</div>
+              <div className="text-xl font-bold mt-1">{money(exp.fromCouriers)}</div>
+              <div className="text-xs text-zinc-500 mt-1">
+                ახლა გვმართებენ {money(pos.couriers)} + გზაში {money(exp.onTheWay.net)}
+              </div>
+            </div>
+          </div>
+          <p className="text-xs text-zinc-500 mt-3">
+            პროგნოზია: თუ ყველა ამანათი ჩაბარდა. „სად არის ფული“-ში არ ითვლება, სანამ შეკვეთა არ მიიტანება.
+          </p>
+        </CardContent>
+      </Card>
 
       {/* Products */}
       <Card>
