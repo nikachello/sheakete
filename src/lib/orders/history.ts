@@ -33,6 +33,10 @@ export const TRACKED_FIELD_LABELS = {
   productCost: "თვითღირებულება (ერთ.)",
   shippingFee: "მიწოდება",
   additionalCosts: "დამატებითი ხარჯი",
+  cashCollected: "გადაიხადა",
+  actualPaidPrice: "კურიერი ჩარიცხავს",
+  deliveredQuantity: "დაიტოვა (ერთ.)",
+  returnFee: "დაბრუნების საფასური",
   notes: "შენიშვნა",
 } as const;
 

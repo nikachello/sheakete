@@ -8,6 +8,7 @@ import { STAGE_LABELS } from "@/lib/orders/stages";
 import { LeadActions } from "@/components/admin/leads/table/columns";
 import { OrderStageCell } from "@/components/admin/orders/table/OrderStageCell";
 import { OrderHistoryButton } from "@/components/admin/orders/OrderHistoryDialog";
+import { OrderEditButton } from "@/components/admin/orders/OrderEditDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +41,7 @@ function Row({ order, meta, actions }: { order: Order; meta: React.ReactNode; ac
   return (
     <div className="flex flex-col gap-2 border-b last:border-0 py-3 md:flex-row md:items-center md:justify-between">
       <div className="flex items-start gap-1 min-w-0">
+        <OrderEditButton order={order} />
         <OrderHistoryButton orderId={order.id} title={order.customerName} />
         <div className="min-w-0">
           <div className="font-medium truncate">

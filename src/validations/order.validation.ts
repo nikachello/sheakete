@@ -62,5 +62,35 @@ export const stageChangeSchema = z.discriminatedUnion("to", [
   z.object({ to: z.literal(OrderStatus.RETURNED), returnFee: money.optional() }),
 ]);
 
+const nullableText = (max: number) =>
+  z.string().trim().max(max).nullable().optional().transform((v) => (v === "" ? null : v));
+
+/** Corrections to an existing order (any stage). Omitted fields stay as they are. */
+export const orderEditSchema = z
+  .object({
+    customerName: z.string().trim().min(2).max(100).optional(),
+    customerPhone: z.string().trim().min(9).max(30).optional(),
+    city: nullableText(100),
+    address: nullableText(500),
+    courierLocationId: z.string().min(1).max(64).nullable().optional(),
+    parcelWeightKg: z.number().positive().finite().max(1000).nullable().optional(),
+    expressDelivery: z.boolean().optional(),
+    productId: z.string().max(128).nullable().optional(),
+    productTitle: nullableText(300),
+    comboDetails: nullableText(1000),
+    quantity: z.number().int().positive().max(1000).optional(),
+    expectedPrice: money.optional(),
+    productCost: money.optional(),
+    shippingFee: money.optional(),
+    additionalCosts: money.optional(),
+    notes: nullableText(2000),
+    cashCollected: money.optional(),
+    deliveredQuantity: z.number().int().positive().max(1000).nullable().optional(),
+    returnFee: money.optional(),
+  })
+  .strict();
+
+export type OrderEditInput = z.infer<typeof orderEditSchema>;
+
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type StageChangeInput = z.infer<typeof stageChangeSchema>;

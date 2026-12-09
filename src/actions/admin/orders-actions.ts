@@ -9,8 +9,11 @@ import {
   undoStage,
 } from "@/services/orders/order-engine";
 import { recordOrderEvent } from "@/services/orders/order-history";
+import { editOrder } from "@/services/orders/order-edit";
+import { normalizePhone } from "@/lib/meta/payload";
 import {
   createOrderSchema,
+  orderEditSchema,
   stageChangeSchema,
 } from "@/validations/order.validation";
 import { revalidatePath } from "next/cache";
@@ -116,6 +119,33 @@ export async function changeOrderStage(
   } catch (error) {
     console.error("Failed to change order stage:", error);
     return { success: false, error: errorMessage(error, "სტატუსი ვერ შეიცვალა") };
+  }
+}
+
+/**
+ * Correct an order at any stage (e.g. a wrong delivery fee after delivery).
+ * `seenUpdatedAt` is the order version the form was opened on.
+ */
+export async function updateOrder(
+  orderId: string,
+  rawEdit: unknown,
+  seenUpdatedAt: string | Date
+): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+    z.string().uuid().parse(orderId);
+    const edit = orderEditSchema.parse(rawEdit);
+    if (edit.customerPhone) {
+      // Same normalisation as everywhere else; Meta hashing relies on it.
+      edit.customerPhone = normalizePhone(edit.customerPhone);
+    }
+    const seen = z.coerce.date().parse(seenUpdatedAt);
+    await prisma.$transaction((tx) => editOrder(tx, orderId, edit, seen));
+    revalidateOrders();
+    return { success: true };
+  } catch (error) {
+    console.error("Failed to edit order:", error);
+    return { success: false, error: errorMessage(error, "შეკვეთა ვერ შეინახა") };
   }
 }
 

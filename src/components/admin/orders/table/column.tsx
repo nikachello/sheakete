@@ -3,6 +3,7 @@
 import { createColumnHelper, ColumnDef, FilterFn } from "@tanstack/react-table";
 import { OrderStageCell } from "./OrderStageCell";
 import { OrderHistoryButton } from "../OrderHistoryDialog";
+import { OrderEditButton } from "../OrderEditDialog";
 import {
   Order,
   PaymentStatus,
@@ -52,11 +53,14 @@ export const orderColumnsEnhanced = [
     id: "history",
     header: "",
     cell: ({ row }) => (
-      <OrderHistoryButton orderId={row.original.id} title={row.original.customerName} />
+      <div className="flex items-center">
+        <OrderEditButton order={row.original} />
+        <OrderHistoryButton orderId={row.original.id} title={row.original.customerName} />
+      </div>
     ),
     enableSorting: false,
     enableHiding: false,
-    size: 44,
+    size: 72,
   }),
 
   columnHelper.accessor("id", {

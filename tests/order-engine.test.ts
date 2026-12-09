@@ -9,6 +9,8 @@ import {
 } from "../src/services/orders/order-engine";
 import { failedDeliveryCost, orderProductCost } from "../src/lib/order-financials";
 import { diffFields } from "../src/lib/orders/history";
+import { editOrder } from "../src/services/orders/order-edit";
+import { StageConflictError } from "../src/services/orders/order-engine";
 
 // In-memory stand-in for the Prisma transaction client: just enough of the
 // API the order engine uses, so stage moves can be checked end to end.
@@ -30,7 +32,9 @@ function fakeDb(order: Partial<Order>, stock: Partial<StockRow> | null) {
       ? { productId: "p1", quantityOnHand: 10, quantity: 10, quantityReserved: 0, averageCost: 12, ...stock }
       : null,
     movements: [] as Movement[],
-    bank: [] as { amount: number; type: string; orderId: string }[],
+    bank: [] as { amount: number; type: string; orderId?: string; remittanceId?: string }[],
+    // One remittance "r1" that, besides this order, holds others worth `otherNet`.
+    remittance: { id: "r1", totalAmount: 0, otherNet: 0 },
     events: [] as OrderEventRow[],
     meta: 0,
   };
@@ -45,11 +49,21 @@ function fakeDb(order: Partial<Order>, stock: Partial<StockRow> | null) {
       findUnique: async () => ({ ...state.order }),
       findUniqueOrThrow: async () => ({ ...state.order }),
       updateMany: async ({ where, data }: { where: Partial<Order>; data: Record<string, unknown> }) => {
-        if (where.status !== state.order.status || where.updatedAt?.getTime() !== state.order.updatedAt.getTime()) {
+        if ((where.status !== undefined && where.status !== state.order.status) || where.updatedAt?.getTime() !== state.order.updatedAt.getTime()) {
           return { count: 0 };
         }
         state.order = { ...state.order, ...data, updatedAt: new Date(++clock) } as Order;
         return { count: 1 };
+      },
+      aggregate: async () => ({
+        _sum: { actualPaidPrice: state.remittance.otherNet + (state.order.remittanceId ? state.order.actualPaidPrice ?? 0 : 0) },
+      }),
+    },
+    remittance: {
+      findUniqueOrThrow: async () => ({ ...state.remittance }),
+      update: async ({ data }: { data: { totalAmount: number } }) => {
+        state.remittance.totalAmount = data.totalAmount;
+        return state.remittance;
       },
     },
     stockMovement: {
@@ -73,6 +87,15 @@ function fakeDb(order: Partial<Order>, stock: Partial<StockRow> | null) {
     bankTransaction: {
       create: async ({ data }: { data: { amount: number; type: string; orderId: string } }) => { state.bank.push(data); return data; },
       deleteMany: async () => { const n = state.bank.length; state.bank = []; return { count: n }; },
+      updateMany: async ({ where, data }: { where: { orderId?: string; remittanceId?: string; type: string; NOT?: { amount: number } }; data: { amount: number } }) => {
+        const hits = state.bank.filter((b) =>
+          b.type === where.type &&
+          (where.orderId === undefined || b.orderId === where.orderId) &&
+          (where.remittanceId === undefined || b.remittanceId === where.remittanceId) &&
+          (where.NOT === undefined || b.amount !== where.NOT.amount));
+        for (const b of hits) b.amount = data.amount;
+        return { count: hits.length };
+      },
     },
     orderEvent: {
       create: async ({ data }: { data: OrderEventRow }) => { state.events.push(data); return data; },
@@ -204,4 +227,81 @@ test("untracked products move through stages without touching stock", async () =
   await changeStage(tx, "o1", { to: "DELIVERED" });
   assert.equal(state.order.status, "DELIVERED");
   assert.equal(state.movements.length, 0);
+});
+
+// ── Editing after the fact ──
+
+async function deliveredOrder(extra: Partial<Order> = {}) {
+  const db = fakeDb(extra, {});
+  await changeStage(db.tx, "o1", { to: "CONFIRMED" });
+  await changeStage(db.tx, "o1", { to: "SHIPPED" });
+  await changeStage(db.tx, "o1", { to: "DELIVERED" });
+  return db;
+}
+
+test("fixing the delivery fee on a delivered order recomputes the courier's net", async () => {
+  const { state, tx } = await deliveredOrder();
+  assert.equal(state.order.actualPaidPrice, 84);
+
+  await editOrder(tx, "o1", { shippingFee: 8 }, state.order.updatedAt);
+  assert.equal(state.order.shippingFee, 8);
+  assert.equal(state.order.actualPaidPrice, 82);
+  const last = state.events.at(-1)!;
+  assert.equal(last.kind, "EDITED");
+  assert.deepEqual(last.data, { changes: { shippingFee: [6, 8], actualPaidPrice: [84, 82] } });
+});
+
+test("editing a remitted order moves the remittance total and its bank deposit", async () => {
+  const { state, tx } = await deliveredOrder();
+  // Settle it together with another order worth 50.
+  state.order = { ...state.order, remittanceId: "r1" } as Order;
+  state.remittance = { id: "r1", totalAmount: 134, otherNet: 50 };
+  state.bank.push({ amount: 134, type: "IN", remittanceId: "r1" });
+
+  await editOrder(tx, "o1", { shippingFee: 7, additionalCosts: 2 }, state.order.updatedAt);
+  assert.equal(state.order.actualPaidPrice, 81);
+  assert.equal(state.remittance.totalAmount, 131);
+  assert.deepEqual(state.bank.map((b) => b.amount), [131]);
+  assert.match(state.events.at(-1)!.summary!, /134\.00 ₾ → 131\.00 ₾/);
+});
+
+test("changing quantity on a shipped order moves stock by the difference", async () => {
+  const { state, tx } = fakeDb({}, {});
+  await changeStage(tx, "o1", { to: "CONFIRMED" });
+  await changeStage(tx, "o1", { to: "SHIPPED" });
+  assert.equal(state.stock!.quantityOnHand, 7);
+
+  await editOrder(tx, "o1", { quantity: 2, expectedPrice: 60 }, state.order.updatedAt);
+  assert.equal(state.stock!.quantityOnHand, 8, "one unit was never actually sent");
+});
+
+test("a returned order's refund follows the corrected payment", async () => {
+  const { state, tx } = await deliveredOrder();
+  await changeStage(tx, "o1", { to: "RETURNED", returnFee: 4 });
+  assert.deepEqual(state.bank.map((b) => b.amount), [90]);
+
+  await editOrder(tx, "o1", { cashCollected: 85 }, state.order.updatedAt);
+  assert.deepEqual(state.bank.map((b) => b.amount), [85]);
+});
+
+test("stage-specific fields are refused on the wrong stage", async () => {
+  const { state, tx } = fakeDb({}, null);
+  await assert.rejects(editOrder(tx, "o1", { cashCollected: 10 }, state.order.updatedAt), StageError);
+  await assert.rejects(editOrder(tx, "o1", { returnFee: 3 }, state.order.updatedAt), StageError);
+  await assert.rejects(editOrder(tx, "o1", { expectedPrice: 0 }, state.order.updatedAt), StageError);
+  assert.equal(state.events.length, 0);
+});
+
+test("an edit based on a stale copy of the order is rejected", async () => {
+  const { state, tx } = fakeDb({}, null);
+  const seen = state.order.updatedAt;
+  await changeStage(tx, "o1", { to: "CONFIRMED" });
+  await assert.rejects(editOrder(tx, "o1", { notes: "x" }, seen), StageConflictError);
+  assert.equal(state.order.notes, null);
+});
+
+test("an edit that changes nothing writes no history", async () => {
+  const { state, tx } = fakeDb({}, null);
+  await editOrder(tx, "o1", { customerName: "Test", expectedPrice: 90 }, state.order.updatedAt);
+  assert.equal(state.events.length, 0);
 });
