@@ -14,6 +14,9 @@ import { ProductWeights } from "@/components/admin/settings/ProductWeights";
 import { CostRepairCard } from "@/components/admin/settings/CostRepairCard";
 import { CouriersCard } from "@/components/admin/settings/CouriersCard";
 import { listCouriers } from "@/services/couriers/settlement.service";
+import { MetaAdsCard } from "@/components/admin/settings/MetaAdsCard";
+import { adSyncStatus, listAdCampaigns } from "@/services/ads/meta-ads.service";
+import { monthRangeInZone } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +31,14 @@ export default async function SettingsPage() {
     getProducts().catch(() => [] as { _id: string; title: string }[]),
     listCouriers(),
   ]);
+  const [adStatus, campaigns] = await Promise.all([adSyncStatus(), listAdCampaigns(settings.timeZone)]);
+  const now = new Date();
+  // Meta keeps ~37 months of insights; offer the last 24 for re-reading.
+  const adMonths = Array.from({ length: 24 }, (_, i) => {
+    const r = monthRangeInZone(now, settings.timeZone, -i);
+    return { year: r.year, month: r.month };
+  });
+  const productOptions = (products as { _id: string; title: string }[]).map((p) => ({ id: p._id, title: p.title }));
   const municipalities = [...new Set(places.map((p) => p.municipality))].sort((a, b) => a.localeCompare(b, "ka"));
 
   return (
@@ -35,6 +46,14 @@ export default async function SettingsPage() {
       <h1 className="text-3xl font-bold">პარამეტრები</h1>
       <GeneralSettingsForm settings={settings} municipalities={municipalities} />
       <CouriersCard couriers={couriers.map(({ id, name, active, isDefault, deductsFees }) => ({ id, name, active, isDefault, deductsFees }))} />
+      <MetaAdsCard
+        accountId={settings.metaAdAccountId}
+        payer={settings.metaAdsPayer}
+        status={adStatus}
+        campaigns={campaigns}
+        products={productOptions}
+        months={adMonths}
+      />
       <CourierRatesGrid rates={rates} />
       <CourierPlacesCard
         active={status.active}
@@ -42,7 +61,7 @@ export default async function SettingsPage() {
         url={settings.courierPlacesUrl}
       />
       <ProductWeights
-        products={(products as { _id: string; title: string }[]).map((p) => ({ id: p._id, title: p.title }))}
+        products={productOptions}
         weights={weights}
         defaultUnitWeightKg={settings.defaultUnitWeightKg}
       />

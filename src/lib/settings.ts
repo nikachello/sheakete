@@ -50,6 +50,15 @@ export const settingsSchema = z.object({
     .url()
     .refine((u) => u.startsWith("https://"), "https only")
     .default("https://meta-delivery-api-prod.azurewebsites.net/api/v1/CityDistricts/GetAll/ka-Geo"),
+
+  /** Meta ad account to pull spend from ("act_123…" or the bare number). Empty = sync off. */
+  metaAdAccountId: z
+    .string()
+    .trim()
+    .regex(/^((act_)?\d{5,25})?$/, "ანგარიშის ID მხოლოდ ციფრებია (act_ შეიძლება)")
+    .default(""),
+  /** Whose card Meta charges: the founder's (company owes it back) or the company's bank. */
+  metaAdsPayer: z.enum(["founder", "company"]).default("founder"),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;

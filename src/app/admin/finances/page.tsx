@@ -228,7 +228,7 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
       <Card>
         <CardHeader><CardTitle>პროდუქტები ({partial ? "თვე დღემდე" : monthName(selected.year, selected.month)})</CardTitle></CardHeader>
         <CardContent>
-          {c.products.length === 0 ? (
+          {r.products.length === 0 ? (
             <p className="text-sm text-zinc-500">ამ პერიოდში მიტანილი ან დაბრუნებული შეკვეთა არ არის.</p>
           ) : (
             <div className="overflow-x-auto">
@@ -243,11 +243,13 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
                     <th className="py-2 pr-3 text-right">თვითღირ.</th>
                     <th className="py-2 pr-3 text-right">კურიერი</th>
                     <th className="py-2 pr-3 text-right">დაბრუნებების ხარჯი</th>
-                    <th className="py-2 text-right">მოგება რეკლამამდე</th>
+                    <th className="py-2 pr-3 text-right">მოგება რეკლამამდე</th>
+                    {r.ads.synced && <th className="py-2 pr-3 text-right">რეკლამა (Meta)</th>}
+                    {r.ads.synced && <th className="py-2 text-right">მოგება რეკლამის შემდეგ</th>}
                   </tr>
                 </thead>
                 <tbody>
-                  {c.products.map((x) => (
+                  {r.products.map((x) => (
                     <tr key={x.productId ?? x.title} className="border-t">
                       <td className="py-2 pr-3">{x.title}</td>
                       <td className="py-2 pr-3 text-right">{x.delivered}</td>
@@ -257,17 +259,38 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
                       <td className="py-2 pr-3 text-right text-zinc-600">{money(x.productCost)}</td>
                       <td className="py-2 pr-3 text-right text-zinc-600">{money(x.deliveryCosts)}</td>
                       <td className="py-2 pr-3 text-right text-zinc-600">{x.failedCosts ? money(x.failedCosts) : "—"}</td>
-                      <td className={`py-2 text-right font-medium ${x.profit < 0 ? "text-red-600" : ""}`}>
+                      <td className={`py-2 pr-3 text-right ${x.profit < 0 ? "text-red-600" : ""}`}>
                         {money(x.profit)}
-                        {x.delivered > 0 && <span className="block text-xs font-normal text-zinc-500">{money(x.profit / x.delivered)} / შეკვ.</span>}
+                        {x.delivered > 0 && <span className="block text-xs text-zinc-500">{money(x.profit / x.delivered)} / შეკვ.</span>}
                       </td>
+                      {r.ads.synced && (
+                        <td className="py-2 pr-3 text-right text-zinc-600">
+                          {x.adSpend ? money(x.adSpend) : "—"}
+                          {x.roas != null && <span className="block text-xs text-zinc-500">ROAS {x.roas.toFixed(2)}x</span>}
+                        </td>
+                      )}
+                      {r.ads.synced && (
+                        <td className={`py-2 text-right font-medium ${x.profitAfterAds < 0 ? "text-red-600" : ""}`}>
+                          {money(x.profitAfterAds)}
+                          {x.delivered > 0 && <span className="block text-xs font-normal text-zinc-500">{money(x.profitAfterAds / x.delivered)} / შეკვ.</span>}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-          <p className="text-xs text-zinc-500 mt-2">რეკლამა პროდუქტებზე ჯერ არ ნაწილდება — Meta-ს ინტეგრაციის შემდეგ დაემატება.</p>
+          {!r.ads.synced ? (
+            <p className="text-xs text-zinc-500 mt-2">
+              რეკლამა პროდუქტებზე ნაწილდება Meta-ს ჩართვის შემდეგ (<Link href="/admin/settings" className="underline">პარამეტრები</Link>).
+            </p>
+          ) : r.ads.unassigned > 0 ? (
+            <p className="text-xs text-amber-700 mt-2">
+              {money(r.ads.unassigned)} რეკლამა კამპანიებზეა, რომლებიც პროდუქტზე არ არის მიბმული —{" "}
+              <Link href="/admin/settings" className="underline">მიაბით პარამეტრებში</Link>.
+            </p>
+          ) : null}
         </CardContent>
       </Card>
 

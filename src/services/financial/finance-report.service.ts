@@ -8,7 +8,9 @@ import { courierAccounts } from "@/services/couriers/settlement.service";
 import { financialCalculator } from "./financial-calculator.service";
 import { bankReconciliation } from "./bank-reconciliation.service";
 import { founderLoanService } from "@/services/expenses/founder-loan.service";
-import type { PeriodFinancials } from "@/types/financial.types";
+import type { PeriodFinancials, ProductResult } from "@/types/financial.types";
+import { attachAdSpend, dayInZone, type WithAds } from "@/lib/ad-spend";
+import { adSpendForDays } from "@/services/ads/meta-ads.service";
 
 export type { YearMonth } from "@/lib/months";
 import { comparisonWindow, type YearMonth } from "@/lib/months";
@@ -152,6 +154,10 @@ export interface FinanceReport {
   position: NetPosition;
   expected: ExpectedIncome;
   history: HistoryRow[];
+  /** Products of the selected period with their Meta ad spend. */
+  products: WithAds<ProductResult>[];
+  /** Synced Meta spend of the period: total and the part on campaigns not linked to a product. */
+  ads: { total: number; unassigned: number; synced: boolean };
   /** Months the picker offers, newest first. */
   months: YearMonth[];
   timeZone: string;
@@ -193,11 +199,21 @@ export async function getFinanceReport(requested: YearMonth | null, now = new Da
     return { year: r.year, month: r.month };
   });
 
-  const expected = await expectedIncome(position.couriers);
+  const [expected, periodAds, anySynced] = await Promise.all([
+    expectedIncome(position.couriers),
+    adSpendForDays(dayInZone(win.start, timeZone), dayInZone(inclusive(win.end), timeZone)),
+    prisma.adSpendDay.count({ take: 1 }),
+  ]);
+  const blank = (productId: string, title: string): ProductResult => ({
+    productId, title, delivered: 0, failed: 0, units: 0, revenue: 0,
+    productCost: 0, deliveryCosts: 0, failedCosts: 0, profit: 0,
+  });
+  const { rows: products, unassigned } = attachAdSpend(current.products, periodAds.byProduct, blank);
 
   return {
     selected: { year: sel.year, month: sel.month, start: sel.start, end: win.end, partial: win.partial },
     comparison: { year: prev.year, month: prev.month, start: win.compareStart, end: win.compareEnd, partial: win.partial },
     current, previous, position, expected, history, months, timeZone,
+    products, ads: { total: periodAds.total, unassigned, synced: anySynced > 0 },
   };
 }

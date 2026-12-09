@@ -487,3 +487,43 @@ model PurchasePayment {
 
   @@index([purchaseId])
 }
+
+// ─────────────────────────────────────────────
+// AD SPEND (pulled from the Meta Marketing API)
+// ─────────────────────────────────────────────
+
+// One campaign's spend on one day. Days are "YYYY-MM-DD" in the ad account's
+// time zone. The sync replaces its whole window each run, so Meta's late
+// corrections land. Each month's ₾ total is booked as one MARKETING expense
+// (reference "meta-ads:YYYY-MM").
+model AdSpendDay {
+  id           String   @id @default(uuid())
+  day          String
+  campaignId   String
+  campaignName String
+  spend        Float    // ad account currency
+  currency     String
+  rate         Float    // ₾ per 1 unit of currency, NBG official rate of the day
+  spendGel     Float
+  syncedAt     DateTime @default(now())
+
+  @@unique([campaignId, day])
+  @@index([day])
+}
+
+// A Meta campaign and the product it advertises (set by hand, once).
+model AdCampaign {
+  id           String   @id // Meta campaign id
+  name         String
+  productId    String?
+  productTitle String?
+  updatedAt    DateTime @updatedAt
+}
+
+// Sync status per source ("meta").
+model AdSync {
+  id        String    @id
+  lastRunAt DateTime?
+  lastOkAt  DateTime?
+  lastError String?
+}
