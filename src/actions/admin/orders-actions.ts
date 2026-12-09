@@ -26,6 +26,8 @@ import {
 } from "@prisma-client";
 import type { OrderEventData } from "@/lib/orders/history";
 import z from "zod";
+import { monthRangeInZone } from "@/lib/time";
+import { getSettings } from "@/services/settings/settings.service";
 
 type FieldError = {
   field: string;
@@ -37,7 +39,6 @@ type ActionResult = { success: true } | { success: false; error: string };
 function revalidateOrders() {
   revalidatePath("/admin/orders");
   revalidatePath("/admin/leads");
-  revalidatePath("/admin/dashboard");
   revalidatePath("/admin/today");
   revalidatePath("/admin/stocks");
   revalidatePath("/admin/finances");
@@ -244,8 +245,7 @@ export async function getOrders() {
 export async function getOrdersStats() {
   try {
     await requireAdmin();
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const { start: monthStart } = monthRangeInZone(new Date(), (await getSettings()).timeZone);
 
     const [
       readyToShip,

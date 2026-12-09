@@ -1,21 +1,14 @@
 import { prisma } from "@/lib/prisma";
 import { Expense, ExpenseType, Prisma } from "@prisma-client";
+import { monthsBetweenInZone } from "@/lib/time";
 
 // Expenses are booked to an accounting month (month 1-12 + year), not to the
-// date they were typed in. Every month touched by [start, end] is included.
-function monthsInRange(startDate: Date, endDate: Date) {
-  const months: { month: number; year: number }[] = [];
-  const cursor = new Date(startDate.getFullYear(), startDate.getMonth(), 1);
-  while (cursor <= endDate) {
-    months.push({ month: cursor.getMonth() + 1, year: cursor.getFullYear() });
-    cursor.setMonth(cursor.getMonth() + 1);
-  }
-  return months;
-}
+// date they were typed in. Every month touched by [start, end] — as calendar
+// months in the shop's time zone — is included.
 
 export class ExpenseRepository {
-  async findInPeriod(startDate: Date, endDate: Date): Promise<Expense[]> {
-    const months = monthsInRange(startDate, endDate);
+  async findInPeriod(startDate: Date, endDate: Date, timeZone = "UTC"): Promise<Expense[]> {
+    const months = monthsBetweenInZone(startDate, endDate, timeZone);
     if (!months.length) return [];
     return prisma.expense.findMany({
       where: {
@@ -48,7 +41,8 @@ export class ExpenseRepository {
   async getTotalByType(
     type: ExpenseType,
     startDate: Date,
-    endDate: Date
+    endDate: Date,
+    timeZone = "UTC"
   ): Promise<number> {
     const result = await prisma.expense.aggregate({
       where: {
@@ -56,7 +50,7 @@ export class ExpenseRepository {
         isVirtual: {
           not: true,
         },
-        OR: monthsInRange(startDate, endDate),
+        OR: monthsBetweenInZone(startDate, endDate, timeZone),
       },
       _sum: {
         amount: true,

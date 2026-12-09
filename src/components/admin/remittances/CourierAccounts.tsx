@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { dateInputValue } from "@/lib/time";
 import { recordSettlement, removeSettlement } from "@/actions/admin/remittances-actions";
 import type { CourierAccount, SettlementView } from "@/services/couriers/settlement.service";
 import { STAGE_LABELS } from "@/lib/orders/stages";
@@ -14,7 +15,6 @@ import {
 
 const money = (n: number) => `${n.toFixed(2)} ₾`;
 const date = (d: Date | string) => new Date(d).toLocaleDateString("ka-GE");
-const day = (d: Date) => d.toISOString().slice(0, 10);
 const num = (s: string) => Number(s.trim().replace(",", "."));
 
 export function CourierAccounts({ accounts, settlements }: { accounts: CourierAccount[]; settlements: SettlementView[] }) {
@@ -104,7 +104,7 @@ function TransferDialog({ a }: { a: CourierAccount }) {
     setPicked(all);
     setFeesDeducted(a.courier.deductsFees);
     setAmount(String(expectedFor(all, a.courier.deductsFees)));
-    setWhen(day(new Date()));
+    setWhen(dateInputValue());
     setRef("");
     setNotes("");
     setError("");
@@ -235,7 +235,7 @@ function PayCourierDialog({ a }: { a: CourierAccount }) {
 
   const openDialog = () => {
     setAmount(a.balance.balance < 0 ? String(-a.balance.balance) : "");
-    setWhen(day(new Date()));
+    setWhen(dateInputValue());
     setRef("");
     setNotes("");
     setError("");

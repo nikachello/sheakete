@@ -28,7 +28,6 @@ function revalidatePurchases() {
   revalidatePath("/admin/stocks");
   revalidatePath("/admin/finances");
   revalidatePath("/admin/expenses");
-  revalidatePath("/admin/dashboard");
 }
 
 async function run(action: () => Promise<unknown>, fallback: string): Promise<Result> {

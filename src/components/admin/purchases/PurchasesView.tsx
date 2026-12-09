@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { dateInputValue } from "@/lib/time";
 import { Plus } from "lucide-react";
 import {
   addPurchasePayment,
@@ -23,7 +24,6 @@ import { COST_LABELS, MODE_LABELS, PurchaseFormDialog, type ProductOption } from
 
 const money = (n: number) => `${n.toFixed(2)} ₾`;
 const date = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("ka-GE") : "—");
-const day = (d: Date) => d.toISOString().slice(0, 10);
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   ORDERED: { label: "შეკვეთილია", cls: "bg-zinc-100 text-zinc-700" },
@@ -195,7 +195,7 @@ function ReceiveDialog({ p }: { p: PurchaseView }) {
 
   const openDialog = () => {
     setCounts(Object.fromEntries(p.lines.map((l) => [l.id, String(l.quantity)])));
-    setReceivedAt(day(new Date()));
+    setReceivedAt(dateInputValue());
     setError("");
     setOpen(true);
   };
@@ -260,7 +260,7 @@ function PaymentsDialog({ p }: { p: PurchaseView }) {
 
   const openDialog = () => {
     setAmount(p.totals.outstanding > 0 ? String(p.totals.outstanding) : "");
-    setPaidAt(day(new Date()));
+    setPaidAt(dateInputValue());
     setNote("");
     setError("");
     setOpen(true);

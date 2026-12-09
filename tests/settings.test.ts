@@ -108,7 +108,7 @@ function calculator(taxRate: number, expenses: { type: string; amount: number }[
   const expenseRepo = {
     findInPeriod: async () => expenses.map((e) => ({ ...e, isVirtual: false })),
   } as unknown as ExpenseRepository;
-  return new FinancialCalculatorService(orderRepo, expenseRepo, async () => taxRate);
+  return new FinancialCalculatorService(orderRepo, expenseRepo, async () => taxRate, async () => "Asia/Tbilisi");
 }
 
 test("turnover tax is accrued on revenue and tax payments are not counted twice", async () => {

@@ -129,7 +129,6 @@ export async function createExpense(rawData: unknown) {
 
     revalidatePath("/admin/expenses");
     revalidatePath("/admin/finances");
-    revalidatePath("/admin/dashboard");
 
     return { success: true, data: expense };
   } catch (error) {
@@ -166,7 +165,6 @@ export async function repayFounderLoan(amount: number, note?: string) {
 
     revalidatePath("/admin/expenses");
     revalidatePath("/admin/finances");
-    revalidatePath("/admin/dashboard");
 
     return { success: true };
   } catch (error) {

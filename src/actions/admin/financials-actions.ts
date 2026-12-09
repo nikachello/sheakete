@@ -4,37 +4,23 @@ import { requireAdmin } from "@/lib/admin-auth";
 
 import { bankReconciliation } from "@/services/financial/bank-reconciliation.service";
 import { financialCalculator } from "@/services/financial/financial-calculator.service";
-import { startOfMonth, endOfMonth, subMonths } from "date-fns";
-
-export async function getCurrentMonthProfit() {
-  try {
-    await requireAdmin();
-    const now = new Date();
-    const start = startOfMonth(now);
-    const end = endOfMonth(now);
-
-    const data = await financialCalculator.calculatePeriodFinancials(
-      start,
-      end
-    );
-
-    return { success: true, data };
-  } catch (error) {
-    console.error("Failed to get current month profit:", error);
-    return { success: false, error: "Failed to calculate profit" };
-  }
-}
+import { getSettings } from "@/services/settings/settings.service";
+import { monthRangeInZone } from "@/lib/time";
 
 export async function getFinancialsData() {
   try {
     await requireAdmin();
+    // Calendar months in the shop's time zone (the server runs in UTC).
+    const { timeZone } = await getSettings();
     const now = new Date();
-    const currentMonthStart = startOfMonth(now);
-    const currentMonthEnd = endOfMonth(now);
-    const previousMonthStart = startOfMonth(subMonths(now, 1));
-    const previousMonthEnd = endOfMonth(subMonths(now, 1));
+    const thisMonth = monthRangeInZone(now, timeZone);
+    const lastMonth = monthRangeInZone(now, timeZone, -1);
+    const currentMonthStart = thisMonth.start;
+    const currentMonthEnd = new Date(thisMonth.end.getTime() - 1);
+    const previousMonthStart = lastMonth.start;
+    const previousMonthEnd = new Date(lastMonth.end.getTime() - 1);
 
-    const [current, previous, bankBalance, bankWithPending] = await Promise.all(
+    const [current, previous, bankBalance, bankWithPending, reconciliation] = await Promise.all(
       [
         financialCalculator.calculatePeriodFinancials(
           currentMonthStart,
@@ -46,6 +32,7 @@ export async function getFinancialsData() {
         ),
         bankReconciliation.getCurrentBankBalance(),
         bankReconciliation.getBankBalanceWithPending(),
+        bankReconciliation.reconcileBankBalance(),
       ]
     );
 
@@ -56,6 +43,7 @@ export async function getFinancialsData() {
         previous,
         bankBalance,
         bankWithPending,
+        reconciliation,
       },
     };
   } catch (error) {
@@ -72,16 +60,5 @@ export async function getCurrentBankBalance() {
   } catch (error) {
     console.error("Failed to get bank balance:", error);
     return { success: false, error: "Failed to get balance" };
-  }
-}
-
-export async function reconcileBankBalance() {
-  try {
-    await requireAdmin();
-    const reconciliation = await bankReconciliation.reconcileBankBalance();
-    return { success: true, data: reconciliation };
-  } catch (error) {
-    console.error("Failed to reconcile bank balance:", error);
-    return { success: false, error: "Failed to reconcile" };
   }
 }

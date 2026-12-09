@@ -15,12 +15,14 @@ import { ExpenseForm } from "@/components/admin/expenses/expense-form";
 import { ExpenseChart } from "@/components/admin/expenses/expense-chart";
 import { PayOwnerDialog } from "@/components/admin/expenses/PayOwnerDialog";
 
+import { getSettings } from "@/services/settings/settings.service";
+import { yearMonthInZone } from "@/lib/time";
+
 export const dynamic = "force-dynamic";
 
 export default async function ExpensesPage() {
-  const now = new Date();
-  const month = now.getMonth() + 1;
-  const year = now.getFullYear();
+  // This month in the shop's time zone (the server runs in UTC).
+  const { month, year } = yearMonthInZone(new Date(), (await getSettings()).timeZone);
 
   const [expenses, stats, founderLoan, breakdown, trends] = await Promise.all([
     getExpensesByMonth(month, year),

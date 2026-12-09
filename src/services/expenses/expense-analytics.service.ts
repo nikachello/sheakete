@@ -1,5 +1,6 @@
 import { ExpenseRepository } from "@/repositories/expense.repository";
-import { startOfMonth, endOfMonth, subMonths } from "date-fns";
+import { monthRangeInZone } from "@/lib/time";
+import { getSettings } from "@/services/settings/settings.service";
 import { ExpenseType } from "@prisma-client";
 
 export interface ExpenseBreakdown {
@@ -66,13 +67,13 @@ export class ExpenseAnalyticsService {
   async getExpenseTrends(months: number = 6): Promise<ExpenseTrend[]> {
     const trends: ExpenseTrend[] = [];
     const now = new Date();
+    const { timeZone } = await getSettings();
 
     for (let i = months - 1; i >= 0; i--) {
-      const monthDate = subMonths(now, i);
-      const start = startOfMonth(monthDate);
-      const end = endOfMonth(monthDate);
-
-      const expenses = await this.expenseRepo.findInPeriod(start, end);
+      // Calendar months in the shop's time zone.
+      const { year, month } = monthRangeInZone(now, timeZone, -i);
+      const monthDate = new Date(Date.UTC(year, month - 1, 15));
+      const expenses = await this.expenseRepo.findByMonth(month, year);
 
       const total = expenses.reduce((sum, e) => sum + e.amount, 0);
       const marketing = expenses

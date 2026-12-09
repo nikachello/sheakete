@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {
   getFinancialsData,
   getCurrentBankBalance,
@@ -106,7 +107,7 @@ export default async function FinancialsPage() {
     );
   }
 
-  const { current, previous, bankWithPending } = financialsResult.data;
+  const { current, previous, bankWithPending, reconciliation } = financialsResult.data;
   const bankBalance = bankBalanceResult.data;
   const founderLoanData =
     founderLoanResult.success && founderLoanResult.data
@@ -364,19 +365,30 @@ export default async function FinancialsPage() {
               </span>
             </div>
             <div className="flex justify-between items-center">
-              <span className="text-sm font-medium">
-                ასაღები თანხები (კურიერები)
-              </span>
-              <span className="text-sm font-semibold text-blue-500">
-                +{formatCurrency(bankWithPending.pendingCollections)}
+              <Link href="/admin/remittances" className="text-sm font-medium hover:underline">
+                {bankWithPending.pendingCollections >= 0 ? "კურიერებს გვმართებთ" : "კურიერებს ვმართებთ"}
+              </Link>
+              <span className={`text-sm font-semibold ${bankWithPending.pendingCollections >= 0 ? "text-blue-500" : "text-red-600"}`}>
+                {bankWithPending.pendingCollections >= 0 ? "+" : "−"}
+                {formatCurrency(Math.abs(bankWithPending.pendingCollections))}
               </span>
             </div>
             <div className="flex justify-between items-center pt-2 border-t">
-              <span className="font-medium">ჯამი (ასაღები თანხებიანად)</span>
+              <span className="font-medium">ჯამი (კურიერების ვალის ჩათვლით)</span>
               <span className="text-lg font-bold text-green-600">
                 {formatCurrency(bankWithPending.totalIncludingPending)}
               </span>
             </div>
+            {/* The bank ledger rebuilt from its sources: a gap means a missing / extra record. */}
+            {reconciliation.isBalanced ? (
+              <p className="text-xs text-green-700">✓ ბანკის ჩანაწერები შეთანხმებულია</p>
+            ) : (
+              <p className="text-xs text-red-600">
+                ⚠ ბანკის ჩანაწერებში სხვაობაა: {formatCurrency(reconciliation.discrepancy)}
+                {" "}(ჩანაწერებით {formatCurrency(reconciliation.calculated)}, წყაროებით {formatCurrency(reconciliation.expected)}).
+                რომელიმე ჩანაწერი აკლია ან ზედმეტია.
+              </p>
+            )}
           </CardContent>
         </Card>
 

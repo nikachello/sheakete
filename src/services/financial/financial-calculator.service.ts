@@ -17,7 +17,8 @@ export class FinancialCalculatorService {
     private expenseRepo: ExpenseRepository,
     /** Injected so the calculator stays testable without a database. */
     private getTurnoverTaxRate: () => Promise<number> = async () =>
-      (await getSettings()).turnoverTaxRate
+      (await getSettings()).turnoverTaxRate,
+    private getTimeZone: () => Promise<string> = async () => (await getSettings()).timeZone
   ) {}
 
   /**
@@ -73,7 +74,7 @@ export class FinancialCalculatorService {
     orderTotals.grossProfit -= failedDeliveryCosts;
 
     // Expenses booked to the months of this period (NOT including shipping/additional from orders)
-    const expenses = await this.expenseRepo.findInPeriod(startDate, endDate);
+    const expenses = await this.expenseRepo.findInPeriod(startDate, endDate, await this.getTimeZone());
 
     const marketingExpenses = expenses
       .filter((e) => !e.isVirtual && e.type === ExpenseType.MARKETING)

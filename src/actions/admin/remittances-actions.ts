@@ -36,7 +36,6 @@ const courierSchema = z.object({
 function revalidateMoney() {
   revalidatePath("/admin/remittances");
   revalidatePath("/admin/orders");
-  revalidatePath("/admin/dashboard");
   revalidatePath("/admin/today");
   revalidatePath("/admin/finances");
   revalidatePath("/admin/settings");

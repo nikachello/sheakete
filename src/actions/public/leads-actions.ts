@@ -120,7 +120,6 @@ export async function createLead(rawData: unknown) {
       });
     }
     scheduleConversions(result.id);
-    revalidatePath("/admin/dashboard");
     revalidatePath("/admin/today");
     revalidatePath("/admin/leads");
     return { success: true as const, id: result.id, eventId: result.eventId };

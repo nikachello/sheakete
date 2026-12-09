@@ -1,4 +1,4 @@
-import { DEFAULT_CURRENCY } from "@/constants/dashboard";
+const DEFAULT_CURRENCY = "GEL";
 
 export function formatCurrency(
   amount: number | null | undefined,

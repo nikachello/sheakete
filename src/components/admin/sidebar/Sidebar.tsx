@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  LayoutDashboard,
   ShoppingCart,
   Package,
   Users,
@@ -30,7 +29,6 @@ const menuItems = [
   { label: "კურიერთან ანგარიში", icon: Banknote, href: "/admin/remittances" },
   { label: "მარაგები", icon: Package, href: "/admin/stocks" },
   { label: "შესყიდვები", icon: Container, href: "/admin/purchases" },
-  { label: "მიმოხილვა", icon: LayoutDashboard, href: "/admin/dashboard" },
   { label: "ფინანსები", icon: TrendingUp, href: "/admin/finances" },
   { label: "ხარჯები", icon: Receipt, href: "/admin/expenses" },
   { label: "Analytics", icon: Activity, href: "/admin/analytics" },

@@ -49,36 +49,6 @@ export class OrderRepository {
     });
   }
 
-  async findNeedsAttention(): Promise<Order[]> {
-    const now = new Date();
-    const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-    const fortyEightHoursAgo = new Date(now.getTime() - 48 * 60 * 60 * 1000);
-
-    return prisma.order.findMany({
-      where: {
-        OR: [
-          // Confirmed but not shipped > 24h
-          {
-            status: OrderStatus.CONFIRMED,
-            updatedAt: { lt: twentyFourHoursAgo },
-          },
-          // Delivered but not settled > 48h
-          {
-            status: OrderStatus.DELIVERED,
-            paymentStatus: "COLLECTED",
-            deliveredAt: { lt: fortyEightHoursAgo },
-          },
-          // Returned orders
-          {
-            status: OrderStatus.RETURNED,
-          },
-        ],
-      },
-      orderBy: { updatedAt: "asc" },
-      take: 20,
-    });
-  }
-
   async create(
     data: Prisma.OrderCreateInput,
     tx?: Prisma.TransactionClient

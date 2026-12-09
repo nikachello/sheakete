@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { dateInputValue } from "@/lib/time";
 import { Plus, Trash2 } from "lucide-react";
 import { savePurchaseAction } from "@/actions/admin/purchases-actions";
 import { allocate, type CostKind } from "@/lib/purchases";
@@ -62,7 +63,7 @@ export function PurchaseFormDialog({
   const [busy, setBusy] = useState(false);
 
   const openDialog = () => {
-    setF(initial(purchase, day(new Date())));
+    setF(initial(purchase, dateInputValue()));
     setError("");
     setOpen(true);
   };

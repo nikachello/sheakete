@@ -35,6 +35,50 @@ export function dayRangeInZone(at: Date, tz: string, dayOffset = 0): { start: Da
   return { start, end };
 }
 
+/** Calendar year and month (1-12) that instant `at` falls in, in `tz`. */
+export function yearMonthInZone(at: Date, tz: string): { year: number; month: number } {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit" })
+      .formatToParts(at)
+      .map((p) => [p.type, p.value]),
+  );
+  return { year: Number(parts.year), month: Number(parts.month) };
+}
+
+/**
+ * [start of month, start of next month) in `tz` for the month containing `at`,
+ * shifted by `monthOffset` (-1 = previous month). Also returns which month it is.
+ */
+export function monthRangeInZone(
+  at: Date, tz: string, monthOffset = 0,
+): { start: Date; end: Date; year: number; month: number } {
+  const here = yearMonthInZone(at, tz);
+  const index = here.year * 12 + (here.month - 1) + monthOffset;
+  const year = Math.floor(index / 12);
+  const month = (index % 12) + 1;
+  // Noon UTC on the 1st is the 1st in every zone within ±11h; take that day's start.
+  const start = startOfDayInZone(new Date(Date.UTC(year, month - 1, 1, 12)), tz);
+  const end = startOfDayInZone(new Date(Date.UTC(year, month, 1, 12)), tz);
+  return { start, end, year, month };
+}
+
+/** The months (1-12 + year) touched by [start, end], in `tz`. */
+export function monthsBetweenInZone(start: Date, end: Date, tz: string): { month: number; year: number }[] {
+  const from = yearMonthInZone(start, tz);
+  const to = yearMonthInZone(end, tz);
+  const months: { month: number; year: number }[] = [];
+  for (let i = from.year * 12 + from.month - 1; i <= to.year * 12 + to.month - 1; i++) {
+    months.push({ year: Math.floor(i / 12), month: (i % 12) + 1 });
+  }
+  return months;
+}
+
+/** Local calendar date for an <input type="date"> (browser time, not UTC). */
+export function dateInputValue(d: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 const HOUR = 3_600_000;
 export const hoursBetween = (from: Date, to: Date) => (to.getTime() - from.getTime()) / HOUR;
 export const daysBetween = (from: Date, to: Date) => hoursBetween(from, to) / 24;
