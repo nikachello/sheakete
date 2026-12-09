@@ -224,6 +224,37 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
         </CardContent>
       </Card>
 
+      {/* Money put into stock */}
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <Link href="/admin/purchases" className="hover:underline">საქონელზე დახარჯული</Link>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <div className="text-sm text-zinc-500">{partial ? "ამ თვეში დღემდე" : monthName(selected.year, selected.month)}</div>
+              <div className="text-2xl font-bold mt-1">{money(r.stockSpend.period)}</div>
+              {r.stockSpend.periodByFounder > 0 && (
+                <div className="text-xs text-zinc-500">მათ შორის პირადად: {money(r.stockSpend.periodByFounder)}</div>
+              )}
+            </div>
+            <div>
+              <div className="text-sm text-zinc-500">სულ, დასაწყისიდან</div>
+              <div className="text-2xl font-bold mt-1">{money(r.stockSpend.allTime)}</div>
+              {r.stockSpend.allTimeByFounder > 0 && (
+                <div className="text-xs text-zinc-500">მათ შორის პირადად: {money(r.stockSpend.allTimeByFounder)}</div>
+              )}
+            </div>
+          </div>
+          <p className="text-xs text-zinc-500 mt-3">
+            შესყიდვებზე გადახდილი თანხა (საქონელი, კარგო, განბაჟება) გადახდის თარიღით. ეს ხარჯი არ არის — მოგებაში
+            თვითღირებულებად შედის, როცა ერთეული იყიდება; გაუყიდავი ნაწილი „მარაგში“ ჩანს.
+          </p>
+        </CardContent>
+      </Card>
+
       {/* Products */}
       <Card>
         <CardHeader><CardTitle>პროდუქტები ({partial ? "თვე დღემდე" : monthName(selected.year, selected.month)})</CardTitle></CardHeader>

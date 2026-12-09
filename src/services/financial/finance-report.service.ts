@@ -1,4 +1,4 @@
-import { ExpenseType, OrderStatus, PurchaseStatus } from "@prisma-client";
+import { ExpenseType, OrderStatus, PurchaseStatus, type Prisma } from "@prisma-client";
 import { prisma } from "@/lib/prisma";
 import { monthRangeInZone, yearMonthInZone } from "@/lib/time";
 import { orderGrossRevenue } from "@/lib/order-financials";
@@ -156,6 +156,8 @@ export interface FinanceReport {
   history: HistoryRow[];
   /** Products of the selected period with their Meta ad spend. */
   products: WithAds<ProductResult>[];
+  /** Money paid for stock (purchase payments), by when it was paid. Not an expense: reaches profit as cost of goods. */
+  stockSpend: { period: number; periodByFounder: number; allTime: number; allTimeByFounder: number };
   /** Synced Meta spend of the period: total and the part on campaigns not linked to a product. */
   ads: { total: number; unassigned: number; synced: boolean };
   /** Months the picker offers, newest first. */
@@ -199,11 +201,17 @@ export async function getFinanceReport(requested: YearMonth | null, now = new Da
     return { year: r.year, month: r.month };
   });
 
-  const [expected, periodAds, anySynced] = await Promise.all([
+  const paidIn = (where: Prisma.PurchasePaymentWhereInput) =>
+    prisma.purchasePayment.groupBy({ by: ["payer"], where, _sum: { amount: true } });
+  const [expected, periodAds, anySynced, periodPaid, allPaid] = await Promise.all([
     expectedIncome(position.couriers),
     adSpendForDays(dayInZone(win.start, timeZone), dayInZone(inclusive(win.end), timeZone)),
     prisma.adSpendDay.count({ take: 1 }),
+    paidIn({ paidAt: { gte: win.start, lt: win.end } }),
+    paidIn({}),
   ]);
+  const sum = (rows: { payer: string; _sum: { amount: number | null } }[], payer?: string) =>
+    rows.filter((r) => !payer || r.payer === payer).reduce((t, r) => t + (r._sum.amount ?? 0), 0);
   const blank = (productId: string, title: string): ProductResult => ({
     productId, title, delivered: 0, failed: 0, units: 0, revenue: 0,
     productCost: 0, deliveryCosts: 0, failedCosts: 0, profit: 0,
@@ -214,6 +222,10 @@ export async function getFinanceReport(requested: YearMonth | null, now = new Da
     selected: { year: sel.year, month: sel.month, start: sel.start, end: win.end, partial: win.partial },
     comparison: { year: prev.year, month: prev.month, start: win.compareStart, end: win.compareEnd, partial: win.partial },
     current, previous, position, expected, history, months, timeZone,
+    stockSpend: {
+      period: sum(periodPaid), periodByFounder: sum(periodPaid, "FOUNDER"),
+      allTime: sum(allPaid), allTimeByFounder: sum(allPaid, "FOUNDER"),
+    },
     products, ads: { total: periodAds.total, unassigned, synced: anySynced > 0 },
   };
 }
