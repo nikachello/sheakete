@@ -12,7 +12,7 @@ export class OrderRepository {
   async findDeliveredInPeriod(
     startDate: Date,
     endDate: Date
-  ): Promise<OrderMoneyFields[]> {
+  ): Promise<(OrderMoneyFields & { productId: string | null; productTitle: string | null })[]> {
     return prisma.order.findMany({
       where: {
         status: OrderStatus.DELIVERED,
@@ -31,6 +31,8 @@ export class OrderRepository {
         deliveredQuantity: true,
         shippingFee: true,
         additionalCosts: true,
+        productId: true,
+        productTitle: true,
       },
     });
   }
@@ -45,7 +47,10 @@ export class OrderRepository {
           { status: OrderStatus.RETURNED, returnedAt: range },
         ],
       },
-      select: { status: true, returnFee: true, shippingFee: true, additionalCosts: true },
+      select: {
+        status: true, returnFee: true, shippingFee: true, additionalCosts: true,
+        productId: true, productTitle: true,
+      },
     });
   }
 

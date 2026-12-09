@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { monthRangeInZone, monthsBetweenInZone, yearMonthInZone } from "../src/lib/time";
+import { comparisonWindow, parseYearMonth } from "../src/lib/months";
 
 const TZ = "Asia/Tbilisi"; // UTC+4, no DST
 
@@ -23,4 +24,24 @@ test("expense months for a period are counted in local months", () => {
   const { start, end } = monthRangeInZone(new Date("2026-12-15T12:00:00Z"), TZ);
   // start is 30 Nov 20:00 UTC, but in Tbilisi it is already December.
   assert.deepEqual(monthsBetweenInZone(start, new Date(end.getTime() - 1), TZ), [{ year: 2026, month: 12 }]);
+});
+
+
+test("a running month is compared with the same days of the previous one", () => {
+  const sel = monthRangeInZone(new Date("2026-12-09T08:00:00Z"), TZ);
+  const prev = monthRangeInZone(new Date("2026-12-09T08:00:00Z"), TZ, -1);
+  const w = comparisonWindow(sel, prev, new Date("2026-12-09T08:00:00Z"));
+  assert.equal(w.partial, true);
+  // Dec 1 00:00 → Dec 9 12:00 local is 8.5 days; same span from Nov 1.
+  assert.equal(w.compareEnd.getTime() - w.compareStart.getTime(), w.end.getTime() - w.start.getTime());
+
+  const done = comparisonWindow(prev, monthRangeInZone(new Date("2026-12-09T08:00:00Z"), TZ, -2), new Date("2026-12-09T08:00:00Z"));
+  assert.equal(done.partial, false);
+  assert.equal(done.end.getTime(), prev.end.getTime());
+});
+
+test("month query values are validated", () => {
+  assert.deepEqual(parseYearMonth("2026-11"), { year: 2026, month: 11 });
+  assert.equal(parseYearMonth("2026-13"), null);
+  assert.equal(parseYearMonth(undefined), null);
 });

@@ -1,5 +1,4 @@
 import { prisma } from "@/lib/prisma";
-import { courierAccounts } from "@/services/couriers/settlement.service";
 import { BankReconciliation } from "@/types/financial.types";
 import { BankTransactionType, FounderLoanType, Payer, SettlementDirection } from "@prisma-client";
 
@@ -85,25 +84,6 @@ export class BankReconciliationService {
         purchasePayments: purchasesTotal,
         courierPayments: courierPaymentsTotal,
       },
-    };
-  }
-
-  /**
-   * Bank balance plus what couriers owe us: the sum of every courier's running
-   * balance (same numbers as the courier page; negative = we owe them).
-   */
-  async getBankBalanceWithPending() {
-    const [currentBalance, accounts] = await Promise.all([
-      this.getCurrentBankBalance(),
-      courierAccounts(),
-    ]);
-
-    const pending = Math.round(accounts.reduce((s, a) => s + a.balance.balance, 0) * 100) / 100;
-
-    return {
-      actualBankBalance: currentBalance,
-      pendingCollections: pending,
-      totalIncludingPending: currentBalance + pending,
     };
   }
 }

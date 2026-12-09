@@ -1,0 +1,168 @@
+import { ExpenseType, OrderStatus, PurchaseStatus } from "@prisma-client";
+import { prisma } from "@/lib/prisma";
+import { monthRangeInZone, yearMonthInZone } from "@/lib/time";
+import { orderGrossRevenue } from "@/lib/order-financials";
+import { purchaseTotals } from "@/lib/purchases";
+import { getSettings } from "@/services/settings/settings.service";
+import { courierAccounts } from "@/services/couriers/settlement.service";
+import { financialCalculator } from "./financial-calculator.service";
+import { bankReconciliation } from "./bank-reconciliation.service";
+import { founderLoanService } from "@/services/expenses/founder-loan.service";
+import type { PeriodFinancials } from "@/types/financial.types";
+
+export type { YearMonth } from "@/lib/months";
+import { comparisonWindow, type YearMonth } from "@/lib/months";
+export { parseYearMonth } from "@/lib/months";
+
+const monthIndex = (ym: YearMonth) => ym.year * 12 + ym.month - 1;
+
+// ── "Where is the money": what the business owns and owes right now ──
+
+export interface NetPosition {
+  bank: number;
+  /** Sum of courier balances (negative = we owe them). */
+  couriers: number;
+  /** Units on the shelf (incl. reserved) at average cost. */
+  stock: number;
+  /** Parcels out with couriers, not yet delivered, at cost. */
+  withCouriers: number;
+  /** Paid for purchases that haven't arrived yet. */
+  purchasesOnTheWay: number;
+  founderLoan: number;
+  /** Received purchases not fully paid. */
+  owedToSuppliers: number;
+  /** Turnover tax accrued on all deliveries minus tax paid (estimate; null when not tracked). */
+  taxOwed: number | null;
+  assets: number;
+  liabilities: number;
+  netWorth: number;
+  reconciled: boolean;
+  reconciliationGap: number;
+}
+
+async function netPosition(taxRate: number): Promise<NetPosition> {
+  const [bank, accounts, stocks, shipped, purchases, loan, reconciliation, deliveredAll, taxPaid] = await Promise.all([
+    bankReconciliation.getCurrentBankBalance(),
+    courierAccounts(),
+    prisma.stock.findMany({ select: { quantityOnHand: true, averageCost: true } }),
+    prisma.order.findMany({
+      where: { status: OrderStatus.SHIPPED },
+      select: { productCost: true, quantity: true },
+    }),
+    prisma.purchase.findMany({
+      where: { status: { not: PurchaseStatus.CANCELLED } },
+      select: {
+        status: true,
+        lines: { select: { quantity: true, unitPrice: true } },
+        costs: { select: { amount: true } },
+        payments: { select: { amount: true } },
+      },
+    }),
+    founderLoanService.getFounderLoanBalance(),
+    bankReconciliation.reconcileBankBalance(),
+    taxRate > 0
+      ? prisma.order.findMany({
+          where: { status: OrderStatus.DELIVERED },
+          select: {
+            expectedPrice: true, cashCollected: true, actualPaidPrice: true, productCost: true,
+            quantity: true, deliveredQuantity: true, shippingFee: true, additionalCosts: true,
+          },
+        })
+      : Promise.resolve([]),
+    taxRate > 0
+      ? prisma.expense.aggregate({ where: { type: ExpenseType.TAX, isVirtual: { not: true } }, _sum: { amount: true } })
+      : Promise.resolve(null),
+  ]);
+
+  const couriers = accounts.reduce((s, a) => s + a.balance.balance, 0);
+  const stock = stocks.reduce((s, x) => s + x.quantityOnHand * (x.averageCost ?? 0), 0);
+  const withCouriers = shipped.reduce((s, o) => s + o.productCost * o.quantity, 0);
+
+  let purchasesOnTheWay = 0;
+  let owedToSuppliers = 0;
+  for (const p of purchases) {
+    const t = purchaseTotals(p.lines, p.costs, p.payments);
+    if (p.status === PurchaseStatus.RECEIVED) owedToSuppliers += Math.max(0, t.outstanding);
+    else purchasesOnTheWay += Math.min(t.paid, t.total);
+  }
+
+  const taxOwed = taxRate > 0
+    ? Math.max(0, deliveredAll.reduce((s, o) => s + orderGrossRevenue(o), 0) * taxRate / 100 - (taxPaid?._sum.amount ?? 0))
+    : null;
+
+  const assets = bank + Math.max(0, couriers) + stock + withCouriers + purchasesOnTheWay;
+  const liabilities = loan.currentBalance + owedToSuppliers + Math.max(0, -couriers) + (taxOwed ?? 0);
+  return {
+    bank, couriers, stock, withCouriers, purchasesOnTheWay,
+    founderLoan: loan.currentBalance, owedToSuppliers, taxOwed,
+    assets, liabilities, netWorth: assets - liabilities,
+    reconciled: reconciliation.isBalanced, reconciliationGap: reconciliation.discrepancy,
+  };
+}
+
+// ── The report ──
+
+export interface HistoryRow extends YearMonth {
+  partial: boolean;
+  revenue: number;
+  grossProfit: number;
+  marketing: number;
+  netProfit: number;
+  delivered: number;
+  deliveryRate: number | null;
+}
+
+export interface FinanceReport {
+  selected: YearMonth & { start: Date; end: Date; partial: boolean };
+  comparison: YearMonth & { start: Date; end: Date; partial: boolean };
+  current: PeriodFinancials;
+  previous: PeriodFinancials;
+  position: NetPosition;
+  history: HistoryRow[];
+  /** Months the picker offers, newest first. */
+  months: YearMonth[];
+  timeZone: string;
+}
+
+const HISTORY_MONTHS = 12;
+const inclusive = (end: Date) => new Date(end.getTime() - 1);
+
+export async function getFinanceReport(requested: YearMonth | null, now = new Date()): Promise<FinanceReport> {
+  const { timeZone, turnoverTaxRate } = await getSettings();
+  const thisMonth = yearMonthInZone(now, timeZone);
+  // Never a future month.
+  const chosen = requested && monthIndex(requested) <= monthIndex(thisMonth) ? requested : thisMonth;
+  const offset = monthIndex(chosen) - monthIndex(thisMonth);
+
+  const sel = monthRangeInZone(now, timeZone, offset);
+  const prev = monthRangeInZone(now, timeZone, offset - 1);
+  const win = comparisonWindow(sel, prev, now);
+
+  const historyRanges = Array.from({ length: HISTORY_MONTHS }, (_, i) => monthRangeInZone(now, timeZone, offset - i));
+
+  const [current, previous, position, history] = await Promise.all([
+    financialCalculator.calculatePeriodFinancials(win.start, inclusive(win.end)),
+    financialCalculator.calculatePeriodFinancials(win.compareStart, inclusive(win.compareEnd)),
+    netPosition(turnoverTaxRate),
+    Promise.all(historyRanges.map(async (r): Promise<HistoryRow> => {
+      const partial = now < r.end;
+      const f = await financialCalculator.calculatePeriodFinancials(r.start, inclusive(partial ? now : r.end));
+      return {
+        year: r.year, month: r.month, partial,
+        revenue: f.totalRevenue, grossProfit: f.grossProfit, marketing: f.marketingExpenses,
+        netProfit: f.netProfit, delivered: f.orderCount, deliveryRate: f.deliveryRate,
+      };
+    })),
+  ]);
+
+  const months = Array.from({ length: 24 }, (_, i) => {
+    const r = monthRangeInZone(now, timeZone, -i);
+    return { year: r.year, month: r.month };
+  });
+
+  return {
+    selected: { year: sel.year, month: sel.month, start: sel.start, end: win.end, partial: win.partial },
+    comparison: { year: prev.year, month: prev.month, start: win.compareStart, end: win.compareEnd, partial: win.partial },
+    current, previous, position, history, months, timeZone,
+  };
+}

@@ -124,3 +124,34 @@ test("turnover tax is accrued on revenue and tax payments are not counted twice"
   assert.equal(untracked.operatingExpenses, 110, "rate 0: tax expenses count as before");
   assert.equal(untracked.netProfit, tracked.netProfit);
 });
+
+test("per-order economics, delivery rate and break-even ROAS", async () => {
+  const orderRepo = {
+    findDeliveredInPeriod: async () => [
+      { expectedPrice: 100, cashCollected: 100, actualPaidPrice: null, productCost: 20, quantity: 1, shippingFee: 6, additionalCosts: 0, productId: "p1", productTitle: "Lamp" },
+      { expectedPrice: 100, cashCollected: 100, actualPaidPrice: null, productCost: 20, quantity: 1, shippingFee: 6, additionalCosts: 0, productId: "p1", productTitle: "Lamp" },
+      { expectedPrice: 100, cashCollected: 100, actualPaidPrice: null, productCost: 20, quantity: 1, shippingFee: 6, additionalCosts: 0, productId: "p1", productTitle: "Lamp" },
+    ],
+    findFailedInPeriod: async () => [
+      { status: "REFUSED", returnFee: 6, shippingFee: 6, additionalCosts: 0, productId: "p1", productTitle: "Lamp" },
+    ],
+  } as unknown as OrderRepository;
+  const expenseRepo = {
+    findInPeriod: async () => [{ type: "MARKETING", amount: 60, isVirtual: false }],
+  } as unknown as ExpenseRepository;
+  const f = await new FinancialCalculatorService(orderRepo, expenseRepo, async () => 0, async () => "Asia/Tbilisi")
+    .calculatePeriodFinancials(new Date(0), new Date());
+
+  assert.equal(f.productCosts, 60);
+  assert.equal(f.deliveryCosts, 18);
+  assert.equal(f.grossProfit, 300 - 60 - 18 - 6);
+  assert.equal(f.deliveryRate, 75); // 3 delivered of 4 outcomes
+  assert.equal(f.adCostPerDelivered, 20);
+  assert.equal(f.netProfitPerDelivered, (216 - 60) / 3);
+  assert.equal(f.roas, 5);
+  assert.equal(f.breakEvenRoas, 300 / 216);
+  assert.deepEqual(
+    { delivered: f.products[0].delivered, failed: f.products[0].failed, profit: f.products[0].profit },
+    { delivered: 3, failed: 1, profit: 216 },
+  );
+});
