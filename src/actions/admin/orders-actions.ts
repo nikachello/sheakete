@@ -28,6 +28,7 @@ import type { OrderEventData } from "@/lib/orders/history";
 import z from "zod";
 import { monthRangeInZone } from "@/lib/time";
 import { getSettings } from "@/services/settings/settings.service";
+import { courierAccounts } from "@/services/couriers/settlement.service";
 
 type FieldError = {
   field: string;
@@ -273,14 +274,8 @@ export async function getOrdersStats() {
           status: OrderStatus.SHIPPED,
         },
       }),
-      prisma.order.aggregate({
-        where: {
-          type: OrderType.ORDER,
-          paymentStatus: PaymentStatus.COLLECTED,
-        },
-        _sum: { actualPaidPrice: true },
-        _count: { id: true },
-      }),
+      // Same number as the courier page and Today: the courier ledger balance.
+      courierAccounts(),
       prisma.order.count({
         where: {
           type: OrderType.ORDER,
@@ -301,8 +296,8 @@ export async function getOrdersStats() {
           count: inTransit,
         },
         awaitingPayment: {
-          amount: awaitingPayment._sum.actualPaidPrice || 0,
-          count: awaitingPayment._count.id,
+          amount: Math.round(awaitingPayment.reduce((s, a) => s + a.balance.balance, 0) * 100) / 100,
+          count: awaitingPayment.reduce((s, a) => s + a.unsettled.length, 0),
         },
         thisMonthDelivered,
       },

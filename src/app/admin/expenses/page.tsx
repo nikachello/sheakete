@@ -100,10 +100,13 @@ export default async function ExpensesPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
+              ₾
+              {stats.data.operatingAmount.toFixed(2)}
               {formatMoney(stats.data.totalAmount - stats.data.marketingAmount)}
             </div>
             <div className="text-sm text-gray-600">
               ქირა, ხელფასი, პროგრამები
+              {stats.data.taxTracked && stats.data.taxAmount > 0 && " · გადასახადი ცალკე, როგორც ფინანსებში"}
             </div>
           </CardContent>
         </Card>

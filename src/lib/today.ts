@@ -57,32 +57,39 @@ export function packingList(orders: readonly { productTitle: string | null; quan
 }
 
 export interface CourierOwes {
+  /** The couriers' account balance: positive = they owe us, negative = we owe them. */
   amount: number;
+  /** Delivered / refused / returned orders not in any transfer yet. */
   count: number;
   overdueAmount: number;
   overdueCount: number;
   oldestDeliveredAt: Date | null;
 }
 
-/** Delivered, collected and not yet remitted: money the courier is holding for us. */
+/**
+ * Money the couriers hold for us. The amount is the courier account balance
+ * (the same number the courier page shows), so the two screens can't disagree.
+ * "Overdue" looks at unsettled orders whose net (cash − courier fees) is in our
+ * favour and that are older than the remittance threshold.
+ */
 export function courierOwes(
-  rows: readonly { actualPaidPrice: number | null; deliveredAt: Date | null; updatedAt: Date }[],
+  balance: number,
+  unsettled: readonly { net: number; outcomeAt: Date }[],
   t: TodayThresholds,
   now: Date,
 ): CourierOwes {
-  let amount = 0, overdueAmount = 0, overdueCount = 0;
+  let overdueAmount = 0, overdueCount = 0;
   let oldest: Date | null = null;
-  for (const r of rows) {
-    const value = r.actualPaidPrice ?? 0;
-    const at = r.deliveredAt ?? r.updatedAt;
-    amount += value;
-    if (!oldest || at < oldest) oldest = at;
-    if (daysBetween(at, now) > t.remittanceAlertDays) {
-      overdueAmount += value;
+  for (const r of unsettled) {
+    if (r.net <= 0) continue;
+    if (!oldest || r.outcomeAt < oldest) oldest = r.outcomeAt;
+    if (daysBetween(r.outcomeAt, now) > t.remittanceAlertDays) {
+      overdueAmount += r.net;
       overdueCount++;
     }
   }
-  return { amount, count: rows.length, overdueAmount, overdueCount, oldestDeliveredAt: oldest };
+  const round = (n: number) => Math.round(n * 100) / 100;
+  return { amount: round(balance), count: unsettled.length, overdueAmount: round(overdueAmount), overdueCount, oldestDeliveredAt: oldest };
 }
 
 /** "3 სთ" / "2 დღე" — short Georgian age label. */

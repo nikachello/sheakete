@@ -66,16 +66,15 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
   const enrichedOrders = useMemo(() => {
     return orders.map((order) => ({
       ...order,
-      // A parcel that came back earned nothing and cost the courier fees.
+      // Same rules as the Finances page: only delivered orders earn, a parcel
+      // that came back costs the courier fees, everything else is 0 for now.
       profit:
-        order.status === "REFUSED" || order.status === "RETURNED"
-          ? -failedDeliveryCost(order)
-          : orderProfit(order),
-      // Realised revenue only: nothing until the customer has paid.
-      revenue:
-        order.cashCollected != null || order.actualPaidPrice != null
-          ? orderGrossRevenue(order)
-          : 0,
+        order.status === "DELIVERED"
+          ? orderProfit(order)
+          : order.status === "REFUSED" || order.status === "RETURNED"
+            ? -failedDeliveryCost(order)
+            : 0,
+      revenue: order.status === "DELIVERED" ? orderGrossRevenue(order) : 0,
     }));
   }, [orders]);
 

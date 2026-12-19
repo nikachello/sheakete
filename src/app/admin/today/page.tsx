@@ -241,11 +241,12 @@ export default async function TodayPage() {
             <CardTitle>კურიერისგან მისაღები</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
-            {owes.count === 0 ? <Empty>კურიერი არაფერს გმართებთ</Empty> : (
+            {owes.count === 0 && Math.abs(owes.amount) < 0.005 ? <Empty>კურიერი არაფერს გმართებთ</Empty> : (
               <>
-                <p className="text-2xl font-bold">{money(owes.amount)}</p>
+                <p className={`text-2xl font-bold ${owes.amount < 0 ? "text-red-600" : ""}`}>{money(owes.amount)}</p>
+                {owes.amount < 0 && <p className="text-red-600">კურიერს თქვენ მართებთ</p>}
                 <p className="text-zinc-600">
-                  {owes.count} მიტანილი შეკვეთა, ჯერ არ ჩარიცხულა
+                  {owes.count} შეკვეთა ჯერ არ ჩარიცხულა · ბალანსი კურიერის გვერდის მიხედვით
                   {owes.oldestDeliveredAt && ` · უძველესი ${ageLabel(owes.oldestDeliveredAt, now)} წინ`}
                 </p>
                 {owes.overdueCount > 0 && (

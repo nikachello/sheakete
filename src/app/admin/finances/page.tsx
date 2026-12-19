@@ -119,7 +119,7 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
         </Kpi>
         <Kpi title="წმინდა მოგება 1 მიტანილზე" value={c.netProfitPerDelivered == null ? "—" : money(c.netProfitPerDelivered)}
           hint="ყველა ხარჯის შემდეგ" />
-        <Kpi title="ROAS (შემოსავალი / რეკლამა)" value={c.marketingExpenses > 0 ? `${c.roas.toFixed(2)}x` : "—"}
+        <Kpi title="ROAS (შემოსავალი / მთელი მარკეტინგი)" value={c.marketingExpenses > 0 ? `${c.roas.toFixed(2)}x` : "—"}
           hint={<>
             ზღვარი {c.breakEvenRoas == null ? "—" : `${c.breakEvenRoas.toFixed(2)}x`}
             {c.profitPerAdLari != null && <> · 1₾ რეკლამა → {c.profitPerAdLari.toFixed(2)}₾ მოგება</>}
@@ -293,7 +293,7 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
                     <th className="py-2 pr-3 text-right">კურიერი</th>
                     <th className="py-2 pr-3 text-right">დაბრუნებების ხარჯი</th>
                     <th className="py-2 pr-3 text-right">მოგება რეკლამამდე</th>
-                    {r.ads.synced && <th className="py-2 pr-3 text-right">რეკლამა (Meta)</th>}
+                    {r.ads.synced && <th className="py-2 pr-3 text-right">რეკლამა (მხოლოდ Meta)</th>}
                     {r.ads.synced && <th className="py-2 text-right">მოგება რეკლამის შემდეგ</th>}
                   </tr>
                 </thead>

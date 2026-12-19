@@ -11,6 +11,7 @@ import {
   type TodayThresholds,
 } from "../src/lib/today";
 import { canMove } from "../src/lib/orders/stages";
+import { courierBalance, expectedTransfer } from "../src/lib/courier-account";
 
 const TBILISI = "Asia/Tbilisi";
 const H = 3_600_000;
@@ -83,19 +84,39 @@ test("packing list sums units per product", () => {
 test("courier owes: total, overdue part and oldest delivery", () => {
   const now = new Date("2026-12-10T12:00:00Z");
   const owes = courierOwes(
+    129,
     [
-      { actualPaidPrice: 50, deliveredAt: new Date(now.getTime() - 2 * D), updatedAt: now },
-      { actualPaidPrice: 80, deliveredAt: new Date(now.getTime() - 9 * D), updatedAt: now },
-      { actualPaidPrice: null, deliveredAt: null, updatedAt: new Date(now.getTime() - 1 * D) },
+      { net: 50, outcomeAt: new Date(now.getTime() - 2 * D) },
+      { net: 80, outcomeAt: new Date(now.getTime() - 9 * D) },
+      // A refusal fee lowers the balance but is never "overdue money".
+      { net: -1, outcomeAt: new Date(now.getTime() - 12 * D) },
     ],
     t,
     now,
   );
-  assert.equal(owes.amount, 130);
+  assert.equal(owes.amount, 129, "amount is the courier ledger balance");
   assert.equal(owes.count, 3);
   assert.equal(owes.overdueAmount, 80);
   assert.equal(owes.overdueCount, 1);
   assert.equal(owes.oldestDeliveredAt?.getTime(), now.getTime() - 9 * D);
+});
+
+test("Today's courier amount equals the courier page balance (refusal fee included)", () => {
+  const now = new Date("2026-12-10T12:00:00Z");
+  const base = { cashCollected: null, actualPaidPrice: null, productCost: 10, quantity: 1, additionalCosts: 0, returnFee: 0 };
+  const orders = [
+    { ...base, status: "DELIVERED", expectedPrice: 50, cashCollected: 50, shippingFee: 6 },
+    { ...base, status: "REFUSED", expectedPrice: 40, shippingFee: 6, returnFee: 1 },
+  ];
+  const ledger = courierBalance(orders, []);
+  const owes = courierOwes(
+    ledger.balance,
+    orders.map((o) => ({ net: expectedTransfer(o, true), outcomeAt: now })),
+    t,
+    now,
+  );
+  assert.equal(ledger.balance, 43);
+  assert.equal(owes.amount, ledger.balance);
 });
 
 test("age labels", () => {

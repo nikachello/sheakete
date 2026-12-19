@@ -12,6 +12,7 @@ import {
   FounderLoanType,
 } from "@prisma-client";
 import { z } from "zod";
+import { getSettings } from "@/services/settings/settings.service";
 
 const expenseRepo = new ExpenseRepository();
 const monthSchema = z.number().int().min(1).max(12);
@@ -57,6 +58,10 @@ export async function getExpenseStats(month: number, year: number) {
     const logisticsAmount = byType[ExpenseType.LOGISTICS] || 0;
     const taxAmount = byType[ExpenseType.TAX] || 0;
     const otherAmount = byType[ExpenseType.OTHER] || 0;
+    // Same split as the Finances page: when turnover tax is accrued there,
+    // TAX expenses are payments of that accrual, not operating costs.
+    const taxTracked = (await getSettings()).turnoverTaxRate > 0;
+    const operatingAmount = totalAmount - marketingAmount - (taxTracked ? taxAmount : 0);
 
     return {
       success: true,
@@ -69,6 +74,8 @@ export async function getExpenseStats(month: number, year: number) {
         logisticsAmount,
         taxAmount,
         otherAmount,
+        operatingAmount,
+        taxTracked,
         count: expenses.length,
         byType,
       },
