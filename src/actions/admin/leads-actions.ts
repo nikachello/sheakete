@@ -27,6 +27,7 @@ function revalidateLeads() {
   revalidatePath("/admin/leads");
   revalidatePath("/admin/orders");
   revalidatePath("/admin/today");
+  revalidatePath("/admin/calls");
   revalidatePath("/admin/stocks");
 }
 

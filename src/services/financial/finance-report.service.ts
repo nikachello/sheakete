@@ -13,6 +13,7 @@ import { attachAdSpend, dayInZone, type WithAds } from "@/lib/ad-spend";
 import { adSpendForDays } from "@/services/ads/meta-ads.service";
 
 export type { YearMonth } from "@/lib/months";
+import { acquisitionCosts, cashPlan, type CashPlan } from "@/lib/cash-plan";
 import { comparisonWindow, monthIndex, projectMonthEnd, sinceFirstMonth, type YearMonth } from "@/lib/months";
 export { parseYearMonth } from "@/lib/months";
 
@@ -165,6 +166,10 @@ export interface FinanceReport {
   firstMonth: YearMonth | null;
   /** False when the comparison period is before the first order: there is nothing to compare with. */
   comparable: boolean;
+  /** Leads and confirmations in the period, and what each cost in ads. */
+  acquisition: { leads: number; confirmed: number; costPerLead: number | null; costPerConfirmed: number | null };
+  /** Free cash, how long it lasts, and whether the next purchase is affordable. */
+  cash: CashPlan;
   /** Running month only: straight-line month-end estimate at the pace so far. */
   projection: { revenue: number; grossProfit: number; netProfit: number; orderCount: number } | null;
   timeZone: string;
@@ -228,6 +233,36 @@ export async function getFinanceReport(requested: YearMonth | null, now = new Da
     paidIn({ paidAt: { gte: win.start, lt: win.end } }),
     paidIn({}),
   ]);
+  // Acquisition: leads that came in and orders confirmed during the period.
+  const incoming: Prisma.OrderWhereInput = { OR: [{ type: "LEAD" }, { submissionId: { not: null } }] };
+  const [leadCount, confirmedRows, lastPurchase] = await Promise.all([
+    prisma.order.count({ where: { ...incoming, createdAt: { gte: win.start, lt: win.end } } }),
+    prisma.orderEvent.findMany({
+      where: { kind: "STAGE_CHANGED", toStatus: OrderStatus.CONFIRMED, createdAt: { gte: win.start, lt: win.end } },
+      distinct: ["orderId"],
+      select: { orderId: true },
+    }),
+    prisma.purchase.findFirst({
+      where: { status: { not: PurchaseStatus.CANCELLED } },
+      orderBy: { createdAt: "desc" },
+      include: { lines: true, costs: true, payments: true },
+    }),
+  ]);
+  const acquisition = {
+    leads: leadCount,
+    confirmed: confirmedRows.length,
+    ...acquisitionCosts(current.marketingExpenses, leadCount, confirmedRows.length),
+  };
+  const periodDays = Math.max(1, (win.end.getTime() - win.start.getTime()) / 86_400_000);
+  const cash = cashPlan({
+    bank: position.bank,
+    owedToSuppliers: position.owedToSuppliers,
+    taxOwed: position.taxOwed,
+    expectedFromCouriers: expected.fromCouriers,
+    dailySpend: (current.marketingExpenses + current.operatingExpenses) / periodDays,
+    reorderCost: lastPurchase ? purchaseTotals(lastPurchase.lines, lastPurchase.costs, []).total : null,
+  });
+
   const sum = (rows: { payer: string; _sum: { amount: number | null } }[], payer?: string) =>
     rows.filter((r) => !payer || r.payer === payer).reduce((t, r) => t + (r._sum.amount ?? 0), 0);
   const blank = (productId: string, title: string): ProductResult => ({
@@ -240,7 +275,7 @@ export async function getFinanceReport(requested: YearMonth | null, now = new Da
     selected: { year: sel.year, month: sel.month, start: sel.start, end: win.end, partial: win.partial },
     comparison: { year: prev.year, month: prev.month, start: win.compareStart, end: win.compareEnd, partial: win.partial },
     current, previous, position, expected, history: sinceFirstMonth(history, firstMonth), months, timeZone,
-    firstMonth, comparable, projection,
+    firstMonth, comparable, projection, acquisition, cash,
     stockSpend: {
       period: sum(periodPaid), periodByFounder: sum(periodPaid, "FOUNDER"),
       allTime: sum(allPaid), allTimeByFounder: sum(allPaid, "FOUNDER"),

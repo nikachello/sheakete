@@ -38,6 +38,18 @@ export const settingsSchema = z.object({
   remittanceAlertDays: z.number().int().min(1).max(60).default(7),
   /** Today screen: warn when no new lead has come in for this many hours. */
   quietLeadsHours: z.number().int().min(1).max(24 * 14).default(24),
+  /** Call screen: an unanswered lead comes back to the queue after this many minutes. */
+  noAnswerRetryMinutes: z.number().int().min(5).max(24 * 60 * 7).default(120),
+  /** Call screen: what to say. {name}, {product}, {price} and {city} are filled in. */
+  callScript: z
+    .string()
+    .trim()
+    .max(2000)
+    .default(
+      "გამარჯობა, {name}! გირეკავთ შეაკეთედან — თქვენ შეუკვეთეთ {product}, {price}.\n" +
+        "დაგვიდასტურეთ, გინდათ შეკვეთა? გადახდა ადგილზე, კურიერთან.\n" +
+        "დამიზუსტეთ ქალაქი და მისამართი, სად მოგიტანოთ?",
+    ),
   /** Stock: days a new purchase takes to arrive; stock running out sooner is flagged. */
   restockLeadDays: z.number().int().min(1).max(180).default(14),
 

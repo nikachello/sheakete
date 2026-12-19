@@ -148,8 +148,13 @@ export default async function TodayPage() {
 
       {/* 1. Calls */}
       <Card id="calls">
-        <CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle>დასარეკი</CardTitle>
+          {callCount > 0 && (
+            <Link href="/admin/calls" className="rounded-lg bg-green-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-700">
+              ზარების დაწყება →
+            </Link>
+          )}
         </CardHeader>
         <CardContent className="space-y-5">
           <section>
