@@ -103,7 +103,10 @@ export default async function CallsPage() {
             )}
             {settings.callScript && (
               <div className="rounded-lg bg-zinc-50 px-3 py-2.5">
-                <p className="mb-1 text-caption text-zinc-500">რა ვუთხრა</p>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <p className="text-caption text-zinc-500">რა ვუთხრა</p>
+                  <Link href="/admin/settings?tab=calls" className="text-caption text-zinc-500 underline underline-offset-2 hover:text-zinc-900">ტექსტის შეცვლა</Link>
+                </div>
                 <p className="whitespace-pre-line">
                   {fillScript(settings.callScript, {
                     name: current.customerName,
