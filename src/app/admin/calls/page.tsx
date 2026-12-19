@@ -15,6 +15,9 @@ import { Banner } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Page, EmptyState } from "@/components/admin/ui/page";
 
+// The browser tab names the page, so several admin tabs can be told apart.
+export const metadata = { title: "ზარები" };
+
 export const dynamic = "force-dynamic";
 
 const REASON_LABELS: Record<QueueReason, string> = {

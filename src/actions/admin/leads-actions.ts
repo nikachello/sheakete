@@ -12,6 +12,7 @@ import { changeStage, type StageChange } from "@/services/orders/order-engine";
 import { courierFields } from "@/validations/order.validation";
 import { scheduleConversions } from "@/lib/meta/outbox";
 import { z } from "zod";
+import { INCOMING_LEADS } from "@/lib/test-leads";
 import type { LeadsStats } from "@/types/leads";
 
 const leadId = z.string().uuid();
@@ -20,9 +21,8 @@ const optionalNote = z.string().trim().max(2000).optional();
 // Every lead submitted through the site carries a submissionId and keeps it
 // after confirmation (when its type flips to ORDER). Counting by that keeps
 // confirmed leads in the "incoming leads" numbers.
-const incomingLead: Prisma.OrderWhereInput = {
-  OR: [{ type: OrderType.LEAD }, { submissionId: { not: null } }],
-};
+// Test leads ("TEST …") are left out of the counts.
+const incomingLead: Prisma.OrderWhereInput = INCOMING_LEADS;
 
 function revalidateLeads() {
   revalidatePath("/admin/leads");

@@ -20,6 +20,9 @@ import { monthRangeInZone } from "@/lib/time";
 import { Page } from "@/components/admin/ui/page";
 import { SegmentLink } from "@/components/admin/ui/segmented";
 
+// The browser tab names the page, so several admin tabs can be told apart.
+export const metadata = { title: "პარამეტრები" };
+
 export const dynamic = "force-dynamic";
 
 const TABS = [

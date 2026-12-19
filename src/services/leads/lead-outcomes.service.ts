@@ -2,12 +2,12 @@ import { OrderStatus, OrderType, type Prisma } from "@prisma-client";
 import { prisma } from "@/lib/prisma";
 import { countReasons } from "@/lib/orders/cancel-reasons";
 import { confirmationRate } from "@/lib/lead-pulse";
+import { INCOMING_LEADS } from "@/lib/test-leads";
 
 // Leads that came in (typed in or from the site): confirmed ones keep their
 // submissionId after their type flips to ORDER.
-const incoming: Prisma.OrderWhereInput = {
-  OR: [{ type: OrderType.LEAD }, { submissionId: { not: null } }],
-};
+// Test leads ("TEST …") are left out, so trying the site does not move the rate.
+const incoming: Prisma.OrderWhereInput = INCOMING_LEADS;
 
 /** Reason recorded on a cancel event: structured first, then the summary line. */
 function reasonOf(data: Prisma.JsonValue, summary: string | null): string | null {

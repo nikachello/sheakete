@@ -4,14 +4,17 @@ import { prisma } from "@/lib/prisma";
 import { Prisma, type PrismaClient } from "@prisma-client";
 import { buildConversion, eventExpired, retryAt, type ConversionName, type ConversionOrder } from "./payload";
 import { attributionSchema } from "./shared";
+import { isTestName } from "@/lib/test-leads";
 
 export async function enqueueConversion(
   tx: Prisma.TransactionClient,
-  order: ConversionOrder,
+  order: ConversionOrder & { customerName?: string | null },
   name: ConversionName,
   occurredAt: Date,
   browser?: { userAgent?: string; ip?: string; sourceUrl: string },
 ) {
+  // A test lead is never reported: it would train the ads on the tester.
+  if (isTestName(order.customerName)) return;
   const payload = buildConversion(order, name, occurredAt, browser);
   if (!payload) return;
   // No update on an existing event: retries/status edits must preserve the first timestamp/value.

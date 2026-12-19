@@ -14,6 +14,9 @@ import { prisma } from "@/lib/prisma";
 import { capiConfig } from "@/lib/meta/outbox";
 import { attributionSchema } from "@/lib/meta/shared";
 
+// The browser tab names the page, so several admin tabs can be told apart.
+export const metadata = { title: "Meta-ს თრექინგი" };
+
 export const dynamic = "force-dynamic";
 
 function databaseReference() {

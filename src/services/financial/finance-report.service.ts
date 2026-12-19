@@ -11,6 +11,7 @@ import { founderLoanService } from "@/services/expenses/founder-loan.service";
 import type { PeriodFinancials, ProductResult } from "@/types/financial.types";
 import { attachAdSpend, dayInZone, type WithAds } from "@/lib/ad-spend";
 import { adSpendForDays } from "@/services/ads/meta-ads.service";
+import { INCOMING_LEADS, NOT_TEST } from "@/lib/test-leads";
 import { getUnitEconomics, type UnitEconomics } from "./unit-economics.service";
 
 export type { YearMonth } from "@/lib/months";
@@ -256,7 +257,7 @@ export async function getFinanceReport(requested: YearMonth | Period | null, now
     paidIn({}),
   ]);
   // Acquisition: leads that came in and orders confirmed during the period.
-  const incoming: Prisma.OrderWhereInput = { OR: [{ type: "LEAD" }, { submissionId: { not: null } }] };
+  const incoming: Prisma.OrderWhereInput = INCOMING_LEADS;
   const [leadCount, loggedConfirmations, unloggedConfirmations, lastPurchase] = await Promise.all([
     prisma.order.count({ where: { ...incoming, createdAt: { gte: win.start, lt: win.end } } }),
     prisma.orderEvent.findMany({
@@ -270,6 +271,7 @@ export async function getFinanceReport(requested: YearMonth | Period | null, now
       where: {
         type: "ORDER",
         submissionId: { not: null },
+        ...NOT_TEST,
         createdAt: { gte: win.start, lt: win.end },
         events: { none: { kind: "STAGE_CHANGED", toStatus: OrderStatus.CONFIRMED } },
       },

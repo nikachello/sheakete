@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MonthlyTrend } from "@/components/admin/finances/MonthlyTrend";
 import { UnitEconomicsSection } from "@/components/admin/finances/UnitEconomics";
 import { formatMoney } from "@/lib/money";
+import { courierDebtLabel } from "@/lib/courier-account";
 import { Page } from "@/components/admin/ui/page";
 import { Stat, StatGrid, Change } from "@/components/admin/ui/stat";
 import { Banner } from "@/components/ui/alert";
@@ -17,6 +18,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBox, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+
+// The browser tab names the page, so several admin tabs can be told apart.
+export const metadata = { title: "ფინანსები" };
 
 export const dynamic = "force-dynamic";
 
@@ -227,7 +231,7 @@ export default async function FinancesPage({ searchParams }: {
             <table className="w-full text-body tabular-nums">
               <tbody>
                 <Row label="ბანკი" value={money(pos.bank)} />
-                {pos.couriers >= 0 && <Row label="კურიერებს გვმართებთ" href="/admin/remittances" value={money(pos.couriers)} />}
+                {pos.couriers >= 0 && <Row label="კურიერები გვმართებენ" href="/admin/remittances" value={money(pos.couriers)} />}
                 <Row label="მარაგი საწყობში" href="/admin/stocks" hint="თვითღირ." value={money(pos.stock)} />
                 <Row label="ამანათები კურიერთან" hint="თვითღირ." value={money(pos.withCouriers)} />
                 {pos.purchasesOnTheWay > 0 && (
@@ -237,7 +241,7 @@ export default async function FinancesPage({ searchParams }: {
 
                 {pos.founderLoan > 0 && <Row label="დამფუძნებლის ვალი" href="/admin/expenses" value={`−${money(pos.founderLoan)}`} negative />}
                 {pos.owedToSuppliers > 0 && <Row label="მომწოდებლებს ვმართებთ" href="/admin/purchases" value={`−${money(pos.owedToSuppliers)}`} negative />}
-                {pos.couriers < 0 && <Row label="კურიერებს ვმართებთ" href="/admin/remittances" value={`−${money(-pos.couriers)}`} negative />}
+                {pos.couriers < 0 && <Row label={courierDebtLabel(pos.couriers, true)} href="/admin/remittances" value={`−${money(-pos.couriers)}`} negative />}
                 {pos.taxOwed != null && pos.taxOwed > 0 && (
                   <Row label="გადასახდელი ბრუნვის გადასახადი" hint="შეფასება" value={`−${money(pos.taxOwed)}`} negative />
                 )}
