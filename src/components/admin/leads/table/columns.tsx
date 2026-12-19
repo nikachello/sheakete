@@ -25,6 +25,7 @@ import {
 import { formatMoney } from "@/lib/money";
 import { CANCEL_REASONS, OTHER_REASON } from "@/lib/orders/cancel-reasons";
 import { formatDate, formatDateTime } from "@/lib/format-date";
+import { formatPhone } from "@/lib/phone";
 
 const formatWhen = (d: Date) =>
   formatDateTime(d, { year: false });
@@ -293,9 +294,9 @@ export const leadColumns: ColumnDef<Lead>[] = [
     cell: ({ row }) => (
       <a
         href={`tel:${row.getValue("customerPhone")}`}
-        className="hover:underline"
+        className="whitespace-nowrap hover:underline"
       >
-        {row.getValue("customerPhone")}
+        {formatPhone(row.original.customerPhone)}
       </a>
     ),
   },

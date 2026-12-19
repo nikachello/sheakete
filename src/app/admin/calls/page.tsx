@@ -1,3 +1,4 @@
+import { formatPhone } from "@/lib/phone";
 import Link from "next/link";
 import { Phone } from "lucide-react";
 import { requireAdmin } from "@/lib/admin-auth";
@@ -81,7 +82,7 @@ export default async function CallsPage() {
           <CardContent className="space-y-4 pt-3">
             <Button asChild size="lg" className="w-full sm:w-auto">
               <a href={`tel:${current.customerPhone}`}>
-                <Phone /> {current.customerPhone}
+                <Phone /> {formatPhone(current.customerPhone)}
               </a>
             </Button>
             <dl className="grid grid-cols-[6rem_1fr] gap-y-1.5">

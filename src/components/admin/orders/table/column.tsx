@@ -1,5 +1,6 @@
 "use client";
 
+import { formatPhone } from "@/lib/phone";
 import { createColumnHelper, ColumnDef, FilterFn } from "@tanstack/react-table";
 import { OrderStageCell } from "./OrderStageCell";
 import { OrderHistoryButton } from "../OrderHistoryDialog";
@@ -67,8 +68,8 @@ export const orderColumnsEnhanced = [
   columnHelper.accessor("customerPhone", {
     header: "ტელეფონი",
     cell: (info) => (
-      <a href={`tel:${info.getValue()}`} className="hover:underline">
-        {info.getValue()}
+      <a href={`tel:${info.getValue()}`} className="whitespace-nowrap hover:underline">
+        {formatPhone(info.getValue())}
       </a>
     ),
     enableSorting: false,
