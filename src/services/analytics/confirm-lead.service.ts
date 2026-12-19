@@ -15,9 +15,10 @@ export async function confirmLead(
   tx: Prisma.TransactionClient,
   id: string,
   details?: OrderDetailsInput,
+  actor = "admin",
 ) {
   try {
-    await changeStage(tx, id, { to: "CONFIRMED", details });
+    await changeStage(tx, id, { to: "CONFIRMED", details }, new Date(), actor);
     return true;
   } catch (error) {
     if (error instanceof StageConflictError || error instanceof StageNotAllowedError) return false;

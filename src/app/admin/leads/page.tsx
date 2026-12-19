@@ -1,3 +1,4 @@
+import { pageAccess } from "@/lib/admin-auth";
 import { getLeads, getLeadsStats } from "@/actions/admin/leads-actions";
 import { LeadsStatsCards } from "@/components/admin/leads/LeadsStatsCard";
 import { LeadsTable } from "@/components/admin/leads/table/Table";
@@ -22,6 +23,7 @@ export const revalidate = 0;
 export default async function LeadsPage({ searchParams }: {
   searchParams: Promise<{ range?: string; from?: string; to?: string }>;
 }) {
+  await pageAccess("leads");
   const now = new Date();
   const [{ timeZone }, params] = await Promise.all([getSettings(), searchParams]);
   // The results card follows the picked period; without one it shows the last 30 days.

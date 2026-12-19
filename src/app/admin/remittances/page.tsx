@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/admin-auth";
+import { pageAccess } from "@/lib/admin-auth";
 import { courierAccounts, listSettlements } from "@/services/couriers/settlement.service";
 import { Page } from "@/components/admin/ui/page";
 import { CourierAccounts } from "@/components/admin/remittances/CourierAccounts";
@@ -9,7 +9,7 @@ export const metadata = { title: "კურიერთან ანგარი
 export const dynamic = "force-dynamic";
 
 export default async function CourierSettlementPage() {
-  await requireAdmin();
+  await pageAccess("remittances");
   const [accounts, settlements] = await Promise.all([courierAccounts(), listSettlements()]);
   return (
     <Page title="კურიერთან ანგარიში">

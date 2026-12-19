@@ -1,7 +1,7 @@
 import { formatPhone } from "@/lib/phone";
 import Link from "next/link";
 import type { Order } from "@prisma-client";
-import { requireAdmin } from "@/lib/admin-auth";
+import { pageAccess } from "@/lib/admin-auth";
 import { getToday } from "@/services/today/today.service";
 import { getSettings } from "@/services/settings/settings.service";
 import { ageLabel, leadWaitingTooLong } from "@/lib/today";
@@ -80,7 +80,7 @@ function Section({ title, count, children }: { title: string; count: number; chi
 }
 
 export default async function TodayPage() {
-  await requireAdmin();
+  await pageAccess("today");
   const [data, { timeZone }] = await Promise.all([getToday(), getSettings()]);
   const { now, thresholds: t, calls, ship, transit, money: owes, pulse, stock, activity } = data;
 

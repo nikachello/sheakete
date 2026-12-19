@@ -3,15 +3,15 @@
 import React from "react";
 import { usePathname } from "next/navigation";
 import { Toaster } from "sonner";
-import { Sidebar } from "@/components/admin/sidebar/Sidebar";
+import { Sidebar, type SidebarUser } from "@/components/admin/sidebar/Sidebar";
 import { ConfirmProvider } from "@/components/admin/ui/confirm";
 
-export function AdminShell({ shopName, children }: { shopName: string; children: React.ReactNode }) {
+export function AdminShell({ shopName, user, children }: { shopName: string; user: SidebarUser | null; children: React.ReactNode }) {
   const path = usePathname();
   const login = path.includes("shesvla");
   return (
     <div className="admin-root flex min-h-screen bg-zinc-100 text-body text-zinc-900">
-      {login ? null : <Sidebar shopName={shopName} />}
+      {login || !user ? null : <Sidebar shopName={shopName} user={user} />}
       {/* min-w-0 (not overflow-hidden) so wide tables scroll inside their own box. */}
       <main className="min-w-0 flex-1 px-4 pb-8 pt-16 sm:px-6 lg:pt-6">
         <ConfirmProvider>{children}</ConfirmProvider>

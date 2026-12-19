@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import z from "zod";
-import { requireAdmin } from "@/lib/admin-auth";
+import { requireAccess } from "@/lib/admin-auth";
+import { audit } from "@/services/staff/audit.service";
 import { phoneKey } from "@/lib/customers";
 import { blockPhone, unblockPhone } from "@/services/customers/blocklist.service";
 
@@ -16,10 +17,11 @@ function revalidate() {
 /** Put a phone number on the blacklist, with why. */
 export async function blockCustomer(phone: unknown, note: unknown): Promise<Result> {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("customers");
     const p = z.string().max(30).parse(phone);
     if (!phoneKey(p)) return { success: false, error: "ტელეფონის ნომერი არასწორია" };
     await blockPhone(p, z.string().max(300).parse(note ?? ""));
+    await audit(viewer, `შავ სიაში დაამატა ${p}`);
     revalidate();
     return { success: true };
   } catch (error) {
@@ -30,8 +32,10 @@ export async function blockCustomer(phone: unknown, note: unknown): Promise<Resu
 
 export async function unblockCustomer(phone: unknown): Promise<Result> {
   try {
-    await requireAdmin();
-    await unblockPhone(z.string().max(30).parse(phone));
+    const viewer = await requireAccess("customers");
+    const p = z.string().max(30).parse(phone);
+    await unblockPhone(p);
+    await audit(viewer, `შავი სიიდან ამოიღო ${p}`);
     revalidate();
     return { success: true };
   } catch (error) {

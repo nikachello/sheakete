@@ -17,13 +17,21 @@ import {
   Target,
   Container,
   PhoneCall,
+  UserCog,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { logoutAdmin } from "@/actions/admin/auth-actions";
 import { useState } from "react";
+import type { Section } from "@/lib/staff";
 
 type Item = { label: string; icon: typeof Activity; href: string };
+
+/** Who is signed in and which sections they may open. */
+export type SidebarUser = { name: string; role: string; sections: Section[] };
+
+// "/admin/orders" → "orders": each link belongs to the section its path names.
+const sectionOf = (href: string) => href.split("/")[2] as Section;
 
 // Daily work first, then money and stock, then marketing and setup.
 const groups: { title: string; items: Item[] }[] = [
@@ -52,6 +60,7 @@ const groups: { title: string; items: Item[] }[] = [
       { label: "საიტის ანალიტიკა", icon: Activity, href: "/admin/analytics" },
       { label: "Meta-ს თრექინგი", icon: Target, href: "/admin/tracking" },
       { label: "პარამეტრები", icon: Settings, href: "/admin/settings" },
+      { label: "თანამშრომლები", icon: UserCog, href: "/admin/staff" },
     ],
   },
 ];
@@ -64,8 +73,11 @@ const linkClass = (active: boolean) =>
       : "text-zinc-700 hover:bg-zinc-200/60 hover:text-zinc-900"
   );
 
-const SidebarContent = ({ shopName, onNavigate }: { shopName: string; onNavigate?: () => void }) => {
+const SidebarContent = ({ shopName, user, onNavigate }: { shopName: string; user: SidebarUser; onNavigate?: () => void }) => {
   const pathname = usePathname();
+  const visible = groups
+    .map((g) => ({ ...g, items: g.items.filter((i) => user.sections.includes(sectionOf(i.href))) }))
+    .filter((g) => g.items.length > 0);
 
   return (
     <div className="flex h-full flex-col bg-zinc-50">
@@ -77,7 +89,7 @@ const SidebarContent = ({ shopName, onNavigate }: { shopName: string; onNavigate
       </div>
 
       <nav className="flex-1 space-y-4 overflow-y-auto px-2 py-3">
-        {groups.map((group) => (
+        {visible.map((group) => (
           <div key={group.title}>
             <p className="mb-1 px-2 text-caption text-zinc-500">{group.title}</p>
             <div className="space-y-0.5">
@@ -96,8 +108,11 @@ const SidebarContent = ({ shopName, onNavigate }: { shopName: string; onNavigate
         ))}
       </nav>
 
-      {/* Session (single owner login until personal accounts exist) */}
+      {/* Who is signed in */}
       <div className="shrink-0 border-t border-zinc-200 p-2">
+        <p className="truncate px-2 pb-1 text-caption text-zinc-500">
+          {user.name === user.role ? user.name : `${user.name} · ${user.role}`}
+        </p>
         <form action={logoutAdmin}>
           <button type="submit" className={cn(linkClass(false), "w-full")}>
             <LogOut className="size-4 text-zinc-500" />
@@ -109,7 +124,7 @@ const SidebarContent = ({ shopName, onNavigate }: { shopName: string; onNavigate
   );
 };
 
-export const Sidebar = ({ shopName }: { shopName: string }) => {
+export const Sidebar = ({ shopName, user }: { shopName: string; user: SidebarUser }) => {
   const [isOpen, setIsOpen] = useState(false);
   const pathname = usePathname();
 
@@ -140,13 +155,13 @@ export const Sidebar = ({ shopName }: { shopName: string }) => {
               className="absolute right-2 top-2.5 z-10 grid size-7 place-items-center rounded-lg text-zinc-500 hover:bg-zinc-200/60">
               <X className="size-4" />
             </button>
-            <SidebarContent shopName={shopName} onNavigate={() => setIsOpen(false)} />
+            <SidebarContent shopName={shopName} user={user} onNavigate={() => setIsOpen(false)} />
           </div>
         </div>
       )}
 
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-zinc-200 lg:flex">
-        <SidebarContent shopName={shopName} />
+        <SidebarContent shopName={shopName} user={user} />
       </aside>
     </>
   );

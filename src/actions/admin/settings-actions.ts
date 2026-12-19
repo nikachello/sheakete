@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { CourierZone } from "@prisma-client";
-import { requireAdmin } from "@/lib/admin-auth";
+import { requireAccess, requireAdmin } from "@/lib/admin-auth";
+import { audit } from "@/services/staff/audit.service";
 import { SETTING_LABELS, type SettingKey, type Settings } from "@/lib/settings";
 import type { CourierPlace, CourierRateRow } from "@/lib/courier";
 import { getSettings, saveSettings as saveSettingsRows } from "@/services/settings/settings.service";
@@ -63,8 +64,9 @@ export async function getCourierSetup(): Promise<CourierSetup> {
 
 export async function saveSettings(patch: Partial<Settings>): Promise<Result> {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("settings");
     await saveSettingsRows(patch);
+    await audit(viewer, `შეცვალა პარამეტრები: ${Object.keys(patch).map((k) => SETTING_LABELS[k as SettingKey] ?? k).join(", ")}`);
     revalidateSettings();
     return { success: true };
   } catch (e) {
@@ -97,12 +99,13 @@ const ratesInput = z
 
 export async function saveCourierRates(raw: unknown): Promise<Result> {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("settings");
     const parsed = ratesInput.safeParse(raw);
     if (!parsed.success) {
       return { success: false, error: parsed.error.issues[0]?.message ?? "არასწორი ტარიფები" };
     }
     await replaceRates(parsed.data);
+    await audit(viewer, "შეცვალა კურიერის ტარიფები");
     revalidateSettings();
     return { success: true };
   } catch (e) {
@@ -112,7 +115,7 @@ export async function saveCourierRates(raw: unknown): Promise<Result> {
 
 export async function syncCourierPlaces(): Promise<Result<{ received: number; active: number }>> {
   try {
-    await requireAdmin();
+    await requireAccess("settings");
     const { courierPlacesUrl } = await getSettings();
     const data = await syncPlaces(courierPlacesUrl);
     revalidateSettings();
@@ -124,7 +127,7 @@ export async function syncCourierPlaces(): Promise<Result<{ received: number; ac
 
 export async function saveProductWeight(productId: string, weightKg: number | null): Promise<Result> {
   try {
-    await requireAdmin();
+    await requireAccess("settings");
     await saveProductWeightRow(
       z.string().min(1).max(128).parse(productId),
       z.number().finite().positive().max(100).nullable().parse(weightKg),
@@ -139,7 +142,7 @@ export async function saveProductWeight(productId: string, weightKg: number | nu
 /** Preview of the one-off fill of orders saved without a unit cost. */
 export async function getCostRepairPlan(): Promise<Result<CostRepairPlan>> {
   try {
-    await requireAdmin();
+    await requireAccess("settings");
     return { success: true, data: await planCostRepair() };
   } catch (error) {
     return fail(error, "ვერ ჩაიტვირთა");
@@ -148,8 +151,9 @@ export async function getCostRepairPlan(): Promise<Result<CostRepairPlan>> {
 
 export async function runCostRepair(): Promise<Result<number>> {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("settings");
     const filled = await applyCostRepair();
+    await audit(viewer, `შეავსო თვითღირებულება ${filled} შეკვეთაზე`);
     revalidatePath("/admin", "layout");
     return { success: true, data: filled };
   } catch (error) {

@@ -6,7 +6,7 @@ import { dayRangeInZone } from "@/lib/time";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { OrderStatus, OrderType, Prisma } from "@prisma-client";
-import { requireAdmin } from "@/lib/admin-auth";
+import { requireAccess, requireAdmin } from "@/lib/admin-auth";
 import { confirmLead as confirmLeadTransition } from "@/services/analytics/confirm-lead.service";
 import { changeStage, type StageChange } from "@/services/orders/order-engine";
 import { courierFields } from "@/validations/order.validation";
@@ -61,10 +61,10 @@ export const getLeadsStats = async (): Promise<LeadsStats> => {
  */
 export async function confirmLead(id: string) {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("leads");
     leadId.parse(id);
     const updatedOrder = await prisma.$transaction(async (tx) => {
-      await confirmLeadTransition(tx, id);
+      await confirmLeadTransition(tx, id, undefined, viewer.name);
       return tx.order.findUniqueOrThrow({ where: { id } });
     });
     scheduleConversions(id);
@@ -80,13 +80,13 @@ export async function confirmLead(id: string) {
   }
 }
 
-async function moveLead(id: string, change: StageChange) {
+async function moveLead(id: string, change: StageChange, actor: string) {
   return prisma.$transaction(async (tx) => {
     const lead = await tx.order.findUnique({ where: { id }, select: { type: true } });
     if (!lead || lead.type !== OrderType.LEAD) {
       throw new Error("ლიდი ვერ მოიძებნა (შესაძლოა უკვე შეკვეთაა)");
     }
-    return changeStage(tx, id, change);
+    return changeStage(tx, id, change, new Date(), actor);
   });
 }
 
@@ -95,12 +95,12 @@ async function moveLead(id: string, change: StageChange) {
  */
 export async function cancelLead(id: string, reason?: string) {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("leads");
     leadId.parse(id);
     const updatedOrder = await moveLead(id, {
       to: OrderStatus.CANCELLED,
       reason: optionalNote.parse(reason),
-    });
+    }, viewer.name);
     revalidateLeads();
     return { success: true, order: updatedOrder };
   } catch (error) {
@@ -114,12 +114,12 @@ export async function cancelLead(id: string, reason?: string) {
  */
 export async function markAsNoAnswer(id: string, note?: string) {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("leads");
     leadId.parse(id);
     const updatedOrder = await moveLead(id, {
       to: OrderStatus.NO_ANSWER,
       note: optionalNote.parse(note),
-    });
+    }, viewer.name);
     revalidateLeads();
     return { success: true, order: updatedOrder };
   } catch (error) {
@@ -133,14 +133,14 @@ export async function markAsNoAnswer(id: string, note?: string) {
  */
 export async function scheduleCallback(id: string, followUpAt: Date | string, note?: string) {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("leads");
     leadId.parse(id);
     const when = z.coerce.date().parse(followUpAt);
     const updatedOrder = await moveLead(id, {
       to: OrderStatus.CALLBACK,
       followUpAt: when,
       note: optionalNote.parse(note),
-    });
+    }, viewer.name);
     revalidateLeads();
     return { success: true, order: updatedOrder };
   } catch (error) {
@@ -205,7 +205,7 @@ async function confirmLeadAndCreateOrderUnsafe(
   id: string,
   data: Parameters<typeof confirmLeadAndCreateOrder>[1]
 ) {
-  await requireAdmin();
+  const viewer = await requireAccess("leads");
   leadId.parse(id);
   const input = z.object({
     city: z.string().trim().max(100).optional(),
@@ -226,7 +226,7 @@ async function confirmLeadAndCreateOrderUnsafe(
       productCost: input.productCost ?? 0,
       shippingFee: input.shippingFee ?? 0,
       additionalCosts: input.additionalCosts ?? 0,
-  }));
+  }, viewer.name));
   if (!confirmed) throw new Error("ლიდი უკვე დადასტურებულია ან ვერ მოიძებნა");
   scheduleConversions(id);
   revalidateLeads();

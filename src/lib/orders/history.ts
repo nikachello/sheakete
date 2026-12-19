@@ -1,7 +1,8 @@
 // Client-safe vocabulary for the order history timeline.
 import type { OrderEventKind } from "@prisma-client";
 
-export type OrderActor = "admin" | "website" | "system";
+// "admin" (before personal logins), "website", "system", or the name of the person who did it.
+export type OrderActor = string;
 
 export const EVENT_KIND_LABELS: Record<OrderEventKind, string> = {
   CREATED: "შეიქმნა",

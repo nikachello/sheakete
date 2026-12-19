@@ -1,7 +1,8 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/admin-auth";
+import { requireAccess, requireAdmin } from "@/lib/admin-auth";
+import { audit } from "@/services/staff/audit.service";
 import { scheduleConversions } from "@/lib/meta/outbox";
 import {
   changeStage,
@@ -54,7 +55,7 @@ function errorMessage(error: unknown, fallback: string) {
 
 export async function createOrder(rawData: unknown) {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("orders");
     const data = createOrderSchema.parse(rawData);
 
     const order = await prisma.$transaction(async (tx) => {
@@ -84,7 +85,7 @@ export async function createOrder(rawData: unknown) {
       // Same stock rule as every other confirmation (reserves tracked stock).
       await syncOrderStock(tx, newOrder);
       await recordOrderEvent(tx, {
-        orderId: newOrder.id, kind: "CREATED", actor: "admin",
+        orderId: newOrder.id, kind: "CREATED", actor: viewer.name,
         toStatus: newOrder.status, at: newOrder.createdAt, summary: "შეკვეთა შეიქმნა ხელით",
       });
       return newOrder;
@@ -113,10 +114,10 @@ export async function changeOrderStage(
   rawChange: unknown
 ): Promise<ActionResult> {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("orders");
     z.string().uuid().parse(orderId);
     const change = stageChangeSchema.parse(rawChange);
-    await prisma.$transaction((tx) => changeStage(tx, orderId, change));
+    await prisma.$transaction((tx) => changeStage(tx, orderId, change, new Date(), viewer.name));
     if (change.to === OrderStatus.CONFIRMED) scheduleConversions(orderId);
     revalidateOrders();
     return { success: true };
@@ -135,13 +136,13 @@ export async function shipOrders(rawIds: unknown): Promise<
   { success: true; shipped: number; failed: { id: string; error: string }[] } | { success: false; error: string }
 > {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("orders");
     const ids = z.array(z.string().uuid()).min(1).max(200).parse(rawIds);
     let shipped = 0;
     const failed: { id: string; error: string }[] = [];
     for (const id of ids) {
       try {
-        await prisma.$transaction((tx) => changeStage(tx, id, { to: OrderStatus.SHIPPED }));
+        await prisma.$transaction((tx) => changeStage(tx, id, { to: OrderStatus.SHIPPED }, new Date(), viewer.name));
         shipped++;
       } catch (error) {
         failed.push({ id, error: errorMessage(error, "სტატუსი ვერ შეიცვალა") });
@@ -165,7 +166,7 @@ export async function updateOrder(
   seenUpdatedAt: string | Date
 ): Promise<ActionResult> {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("orders");
     z.string().uuid().parse(orderId);
     const edit = orderEditSchema.parse(rawEdit);
     if (edit.customerPhone) {
@@ -173,7 +174,7 @@ export async function updateOrder(
       edit.customerPhone = normalizePhone(edit.customerPhone);
     }
     const seen = z.coerce.date().parse(seenUpdatedAt);
-    await prisma.$transaction((tx) => editOrder(tx, orderId, edit, seen));
+    await prisma.$transaction((tx) => editOrder(tx, orderId, edit, seen, viewer.name));
     revalidateOrders();
     return { success: true };
   } catch (error) {
@@ -185,12 +186,13 @@ export async function updateOrder(
 /** Permanently remove an order entered by mistake (stock is put back). */
 export async function removeOrder(orderId: string, seenUpdatedAt: string | Date): Promise<ActionResult> {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("orders");
     z.string().uuid().parse(orderId);
     const seen = z.coerce.date().parse(seenUpdatedAt);
     const removed = await prisma.$transaction((tx) => deleteOrder(tx, orderId, seen));
     // History is deleted with the order; keep a trace in the server log.
     console.info("Order deleted:", JSON.stringify(removed));
+    await audit(viewer, "წაშალა შეკვეთა");
     revalidateOrders();
     return { success: true };
   } catch (error) {
@@ -202,9 +204,9 @@ export async function removeOrder(orderId: string, seenUpdatedAt: string | Date)
 /** Undo the last stage change, reversing its stock and money effects. */
 export async function undoOrderStage(orderId: string): Promise<ActionResult> {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("orders");
     z.string().uuid().parse(orderId);
-    await prisma.$transaction((tx) => undoStage(tx, orderId));
+    await prisma.$transaction((tx) => undoStage(tx, orderId, viewer.name));
     revalidateOrders();
     return { success: true };
   } catch (error) {
