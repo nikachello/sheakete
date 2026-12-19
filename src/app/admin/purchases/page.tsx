@@ -17,7 +17,7 @@ export default async function PurchasesPage() {
   ]);
 
   return (
-    <div className="space-y-6 pb-10 max-w-6xl">
+    <div className="mx-auto w-full max-w-[1200px] space-y-5">
       <PurchasesView
         purchases={purchases}
         products={(products as { _id: string; title: string }[]).map((p) => ({ id: p._id, title: p.title }))}

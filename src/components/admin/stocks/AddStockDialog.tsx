@@ -8,7 +8,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, NativeSelect } from "@/components/admin/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { getProducts } from "@/actions/admin/products-actions";
 import { addStockAction } from "@/actions/admin/stock-actions";
@@ -56,43 +56,39 @@ export function AddStockDialog() {
   return (
     <>
       <Button variant="outline" onClick={openDialog}>
-        <SlidersHorizontal className="w-4 h-4 mr-2" />
-        კორექცია
+        <SlidersHorizontal />
+        მარაგის კორექცია
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-[440px]">
           <DialogHeader>
             <DialogTitle>მარაგის კორექცია</DialogTitle>
             <DialogDescription>
-              ხელით შესწორება (მაგ. აღწერის შემდეგ). ახალი მარაგის შესყიდვა —{" "}
-              <Link href="/admin/purchases" className="underline">შესყიდვების გვერდიდან</Link>,
+              ხელით შესწორება (მაგ. აღწერის შემდეგ). ახალი მარაგი შეიყვანეთ{" "}
+              <Link href="/admin/purchases" className="text-zinc-900 underline underline-offset-2">შესყიდვების გვერდიდან</Link>,
               რომ გადახდა და თვითღირებულება სწორად აღირიცხოს.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3">
-            <div className="space-y-1">
-              <Label>პროდუქტი</Label>
-              <select className="h-9 w-full rounded-md border bg-transparent px-2 text-sm" value={productId}
-                onChange={(e) => setProductId(e.target.value)}>
-                <option value="">— აირჩიეთ —</option>
+            <Field label="პროდუქტი">
+              <NativeSelect value={productId} onChange={(e) => setProductId(e.target.value)}>
+                <option value="">აირჩიეთ</option>
                 {products.map((p) => <option key={p._id} value={p._id}>{p.title}</option>)}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <Label>რაოდენობა (+ დამატება / − გამოკლება)</Label>
-              <Input type="number" step="1" placeholder="-5 ან 10" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-            </div>
-            <div className="space-y-1">
-              <Label>მიზეზი</Label>
+              </NativeSelect>
+            </Field>
+            <Field label="რაოდენობა" hint="დადებითი რიცხვი ამატებს, უარყოფითი აკლებს">
+              <Input type="number" step="1" placeholder="-5 ან 10" value={quantity} onChange={(e) => setQuantity(e.target.value)} className="text-right tabular-nums" />
+            </Field>
+            <Field label="მიზეზი">
               <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
-            </div>
+            </Field>
           </div>
 
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && <p className="text-red-700">{error}</p>}
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>გაუქმება</Button>
-            <Button onClick={submit} disabled={busy || !productId || !qty}>{busy ? "..." : "შენახვა"}</Button>
+            <Button onClick={submit} loading={busy} disabled={!productId || !qty}>შენახვა</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
