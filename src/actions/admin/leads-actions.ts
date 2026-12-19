@@ -93,7 +93,7 @@ export const getLeadsStats = async () => {
       percentage: Number(conversionRate.toFixed(2)),
       confirmed: weeklyConfirmed,
       total: weeklyTotal,
-      label: "კონვერსიის მაჩვენებელი",
+      label: "დადასტურება, ბოლო 7 დღე",
     },
     needsFollowUp: {
       count: needsFollowUp,

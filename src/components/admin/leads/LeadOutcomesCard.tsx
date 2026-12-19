@@ -12,7 +12,7 @@ export function LeadOutcomesCard({ outcomes: o }: { outcomes: LeadOutcomes }) {
           <p className="text-stat font-bold tabular-nums">{o.rate == null ? "—" : `${o.rate.toFixed(0)}%`}</p>
           <p className="text-zinc-700">დადასტურდა გადაწყვეტილი ლიდებიდან</p>
           <p className="text-caption text-zinc-500">
-            {o.total} ლიდი · {o.confirmed} დადასტურდა · {o.cancelled} გაუქმდა · {o.open} ჯერ ღიაა
+            {o.total} ლიდი · {o.confirmed} დადასტურდა · {o.cancelled} გაუქმდა{o.open > 0 && ` · ${o.open} ჯერ დასარეკია`}
           </p>
         </div>
         <div>

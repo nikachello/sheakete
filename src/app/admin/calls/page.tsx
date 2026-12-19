@@ -47,6 +47,13 @@ export default async function CallsPage() {
               ახლა დასარეკი არავინაა.
               {queue.later[0] && <> შემდეგი: {queue.later[0].lead.customerName}, {when(queue.later[0].since)}.</>}
             </EmptyState>
+            <div className="mt-2 rounded-lg bg-zinc-50 px-3 py-2.5">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <p className="text-caption text-zinc-500">ზარის ტექსტი</p>
+                <Link href="/admin/settings?tab=calls" className="text-caption text-zinc-500 underline underline-offset-2 hover:text-zinc-900">შეცვლა</Link>
+              </div>
+              <p className="whitespace-pre-line text-zinc-700">{settings.callScript || "ტექსტი არ არის დაწერილი."}</p>
+            </div>
           </CardContent>
         </Card>
       ) : (

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { X } from "lucide-react";
 import { toast } from "sonner";
 import { cancelLead, markAsNoAnswer, scheduleCallback } from "@/actions/admin/leads-actions";
+import { undoOrderStage } from "@/actions/admin/orders-actions";
 import { useState } from "react";
 import { OrderFormDialog } from "@/components/admin/orders/OrderFormDialog";
 import { OrderHistoryButton } from "@/components/admin/orders/OrderHistoryDialog";
@@ -179,6 +180,19 @@ export function LeadActions({ lead }: { lead: Lead }) {
   };
 
   const handleNoAnswer = () => run(() => markAsNoAnswer(lead.id));
+
+  if (lead.status === "CANCELLED" && lead.previousStatus) {
+    return (
+      <Button size="sm" variant="outline" loading={busy} title="ლიდი ისევ დასარეკ სიაში დაბრუნდება"
+        onClick={() => run(async () => {
+          const res = await undoOrderStage(lead.id);
+          if (res.success) toast.success("ლიდი აღდგა");
+          return res;
+        })}>
+        აღდგენა
+      </Button>
+    );
+  }
 
   if (lead.status === "CONFIRMED" || lead.status === "CANCELLED") {
     return <span className="text-zinc-400">—</span>;
