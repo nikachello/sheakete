@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { daysIn, presetDays, rangeWindow, resolvePeriod } from "../src/lib/periods";
+import { MIN_FORECAST_DAYS, distinctDays } from "../src/lib/months";
 import { proratedAmount } from "../src/lib/expense-proration";
 
 const TZ = "Asia/Tbilisi"; // UTC+4: a day starts at 20:00 UTC the day before
@@ -83,4 +84,12 @@ test("presetDays: first and last day of a preset, both included", () => {
   assert.deepEqual(presetDays("yesterday", "2026-12-01"), { from: "2026-11-30", to: "2026-11-30" });
   assert.deepEqual(presetDays("7d", "2026-12-19"), { from: "2026-12-13", to: "2026-12-19" });
   assert.deepEqual(presetDays("30d", "2026-01-05"), { from: "2025-12-07", to: "2026-01-05" });
+});
+
+test("distinctDays counts calendar days in the shop's zone", () => {
+  const d = (s: string) => new Date(s);
+  // 19:30 and 20:30 UTC are two different days in Tbilisi (UTC+4).
+  assert.equal(distinctDays([d("2026-12-01T19:30:00Z"), d("2026-12-01T20:30:00Z"), d("2026-12-01T21:00:00Z")], TZ), 2);
+  assert.equal(distinctDays([], TZ), 0);
+  assert.equal(MIN_FORECAST_DAYS, 14);
 });

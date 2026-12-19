@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/admin-auth";
 import { getFinanceReport } from "@/services/financial/finance-report.service";
 import { getSettings } from "@/services/settings/settings.service";
+import { SegmentLink } from "@/components/admin/ui/segmented";
 import { PeriodPicker } from "@/components/admin/finances/PeriodPicker";
 import { PRESET_LABELS, resolvePeriod } from "@/lib/periods";
 import { dayInZone } from "@/lib/ad-spend";
@@ -78,13 +79,22 @@ function Figure({ label, value, hint, muted }: { label: string; value: string; h
   );
 }
 
+const TABS = [
+  { id: "overview", label: "მიმოხილვა" },
+  { id: "money", label: "ფული" },
+  { id: "products", label: "პროდუქტები და რეკლამა" },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
+
 export default async function FinancesPage({ searchParams }: {
-  searchParams: Promise<{ month?: string; range?: string; from?: string; to?: string }>;
+  searchParams: Promise<{ month?: string; range?: string; from?: string; to?: string; tab?: string }>;
 }) {
   await requireAdmin();
   const now = new Date();
   const { timeZone } = await getSettings();
-  const r = await getFinanceReport(resolvePeriod(await searchParams, now, timeZone), now);
+  const params = await searchParams;
+  const tab: TabId = TABS.find((t) => t.id === params.tab)?.id ?? "overview";
+  const r = await getFinanceReport(resolvePeriod(params, now, timeZone), now);
   const { current: c, position: pos, expected: exp, selected, comparison, comparable, projection, acquisition: acq, cash, range } = r;
   // Before the first order there is nothing to compare with: show "—", not zeros.
   const p = comparable ? r.previous : blankPeriod(r.previous);
@@ -102,6 +112,11 @@ export default async function FinancesPage({ searchParams }: {
   const rangeLabel = range?.preset ? PRESET_LABELS[range.preset] : span(selected.start, selected.end);
   const periodLabel = range ? rangeLabel : partial ? "თვე დღემდე" : monthName(selected.year, selected.month);
   const nothingToCompare = range ? "შესადარებელი პერიოდი არ არის" : "შესადარებელი თვე არ არის";
+
+  // The period as it goes into links, so switching a tab keeps it.
+  const periodQuery = range
+    ? range.preset ? `range=${range.preset}` : `from=${range.from}&to=${range.to}`
+    : params.month ? `month=${monthKey(selected)}` : "";
 
   return (
     <Page
@@ -123,9 +138,19 @@ export default async function FinancesPage({ searchParams }: {
         <PeriodPicker
           key={range ? range.preset ?? `${range.from}:${range.to}` : monthKey(selected)}
           months={r.months} selected={selected} range={range} today={dayInZone(now, timeZone)}
+          keep={tab === "overview" ? undefined : `tab=${tab}`}
         />
       </>}
     >
+      <nav aria-label="ფინანსების განყოფილება" className="flex flex-wrap items-center gap-0.5">
+        {TABS.map((t) => (
+          <SegmentLink key={t.id} href={`/admin/finances?${[t.id !== "overview" && `tab=${t.id}`, periodQuery].filter(Boolean).join("&")}`} active={tab === t.id}>
+            {t.label}
+          </SegmentLink>
+        ))}
+      </nav>
+
+      {tab === "overview" && <>
       {/* Headline */}
       <StatGrid>
         <Stat label="შემოსავალი (მიტანილი)" value={money(c.totalRevenue)} hint={comparable ? <Delta cur={c.totalRevenue} prev={p.totalRevenue} /> : nothingToCompare} />
@@ -140,7 +165,7 @@ export default async function FinancesPage({ searchParams }: {
         <Banner tone="info" title="ამ ტემპით თვის ბოლოს დაახლოებით">
           შემოსავალი <b>{money(projection.revenue)}</b>, მოგება რეკლამამდე <b>{money(projection.grossProfit)}</b>,
           წმინდა მოგება <b>{money(projection.netProfit)}</b>, ~{projection.orderCount} მიტანილი შეკვეთა.{" "}
-          <span className="text-zinc-500">უბრალო პროგნოზია: თვის დარჩენილ დღეებს იგივე ტემპით ითვლის.</span>
+          <span className="text-zinc-500">უბრალო პროგნოზია: თვის დარჩენილ დღეებს იგივე ტემპით ითვლის. ჩანს მხოლოდ მაშინ, როცა თვეში მინიმუმ 14 დღეს იყო მიტანა.</span>
         </Banner>
       )}
 
@@ -165,29 +190,6 @@ export default async function FinancesPage({ searchParams }: {
             {c.profitPerAdLari != null && <> · 1₾ რეკლამაზე {c.profitPerAdLari.toFixed(2)}₾ მოგება</>}
           </>} />
       </StatGrid>
-
-      {/* Where leads cost money, and whether the next purchase is affordable */}
-      <div className="space-y-2">
-        <StatGrid>
-          <Stat label="რეკლამა 1 ლიდზე" value={acq.costPerLead == null ? "—" : money(acq.costPerLead)}
-            hint={`${acq.leads} ლიდი ამ პერიოდში`} />
-          <Stat label="რეკლამა 1 დადასტურებულზე" value={acq.costPerConfirmed == null ? "—" : money(acq.costPerConfirmed)}
-            hint={`${acq.confirmed} დადასტურდა${acq.leads > 0 ? ` (${((acq.confirmed / acq.leads) * 100).toFixed(0)}%)` : ""}`} />
-          <Stat label="თავისუფალი თანხა" value={money(cash.freeCash)} tone={cash.freeCash < 0 ? "critical" : "default"}
-            hint={cash.runwayDays == null ? "ხარჯი ამ პერიოდში არ არის" : `ჰყოფნის ~${Math.floor(cash.runwayDays)} დღე რეკლამასა და ხარჯებს`} />
-          <Stat label="შემდეგი შესყიდვა" value={cash.reorderCost == null ? "—" : money(cash.reorderCost)}
-            hint={
-              cash.verdict === "now" ? <Badge tone="success">ახლავე შეგიძლიათ</Badge>
-              : cash.verdict === "after-couriers" ? <Badge tone="warning">კურიერის ჩარიცხვის შემდეგ</Badge>
-              : cash.verdict === "short" ? <Badge tone="critical">აკლია {money(cash.shortfall)}</Badge>
-              : "შესყიდვა ჯერ არ ყოფილა"
-            } />
-        </StatGrid>
-        <p className="text-caption text-zinc-500">
-          თავისუფალი თანხა = ბანკი − მომწოდებლის ვალი − გადასახადი (დამფუძნებლის ვალი არ ითვლება). შემდეგი შესყიდვა = ბოლო შესყიდვის ჯამი.
-          „კურიერის ჩარიცხვის შემდეგ“ ითვლის მოსალოდნელ {money(exp.fromCouriers)}-ს.
-        </p>
-      </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
         {/* Profit statement */}
@@ -224,6 +226,72 @@ export default async function FinancesPage({ searchParams }: {
           </CardContent>
         </Card>
 
+        <Card>
+          <CardHeader><CardTitle>თვეების მიხედვით</CardTitle></CardHeader>
+          <CardContent>
+            <MonthlyTrend rows={[...r.history].reverse()} />
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* History */}
+      <Card>
+        <TableBox className="max-h-[calc(100dvh-8rem)] border-t border-zinc-200">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead stickyLeft>თვე</TableHead>
+                <TableHead numeric>შემოსავალი</TableHead>
+                <TableHead numeric>მოგება რეკლამამდე</TableHead>
+                <TableHead numeric>მარკეტინგი</TableHead>
+                <TableHead numeric>წმინდა მოგება</TableHead>
+                <TableHead numeric>მიტანილი</TableHead>
+                <TableHead numeric>მიტანის %</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {r.history.map((h) => (
+                <TableRow key={`${h.year}-${h.month}`}>
+                  <TableCell stickyLeft>
+                    <Link href={`/admin/finances?month=${monthKey(h)}`} className="hover:underline">
+                      {monthName(h.year, h.month)}
+                    </Link>
+                    {h.partial && <span className="text-caption text-zinc-500"> (მიმდინარე)</span>}
+                  </TableCell>
+                  <TableCell numeric>{money(h.revenue)}</TableCell>
+                  <TableCell numeric>{money(h.grossProfit)}</TableCell>
+                  <TableCell numeric className="text-zinc-600">{money(h.marketing)}</TableCell>
+                  <TableCell numeric className={cn("font-bold", h.netProfit < 0 && "text-red-700")}>{money(h.netProfit)}</TableCell>
+                  <TableCell numeric>{h.delivered}</TableCell>
+                  <TableCell numeric>{pct(h.deliveryRate)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableBox>
+      </Card>
+      </>}
+
+      {tab === "money" && <>
+      <div className="space-y-2">
+        <StatGrid columns={2}>
+          <Stat label="თავისუფალი თანხა" value={money(cash.freeCash)} tone={cash.freeCash < 0 ? "critical" : "default"}
+            hint={cash.runwayDays == null ? "ხარჯი ამ პერიოდში არ არის" : `ჰყოფნის ~${Math.floor(cash.runwayDays)} დღე რეკლამასა და ხარჯებს`} />
+          <Stat label="შემდეგი შესყიდვა" value={cash.reorderCost == null ? "—" : money(cash.reorderCost)}
+            hint={
+              cash.verdict === "now" ? <Badge tone="success">ახლავე შეგიძლიათ</Badge>
+              : cash.verdict === "after-couriers" ? <Badge tone="warning">კურიერის ჩარიცხვის შემდეგ</Badge>
+              : cash.verdict === "short" ? <Badge tone="critical">აკლია {money(cash.shortfall)}</Badge>
+              : "შესყიდვა ჯერ არ ყოფილა"
+            } />
+        </StatGrid>
+        <p className="text-caption text-zinc-500">
+          თავისუფალი თანხა = ბანკი − მომწოდებლის ვალი − გადასახადი (დამფუძნებლის ვალი არ ითვლება). შემდეგი შესყიდვა = ბოლო შესყიდვის ჯამი.
+          „კურიერის ჩარიცხვის შემდეგ“ ითვლის მოსალოდნელ {money(exp.fromCouriers)}-ს.
+        </p>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-2">
         {/* Where the money is */}
         <Card>
           <CardHeader><CardTitle>სად არის ფული (ახლა)</CardTitle></CardHeader>
@@ -263,10 +331,34 @@ export default async function FinancesPage({ searchParams }: {
             )}
           </CardContent>
         </Card>
-      </div>
 
-      {/* What one order earns, what refusals cost, and how far ads can go */}
-      <UnitEconomicsSection unit={r.unit} current={c} costPerLead={acq.costPerLead} position={pos} expected={exp} />
+        {/* Money put into stock */}
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <Link href="/admin/purchases" className="hover:underline">საქონელზე დახარჯული</Link>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Figure
+                label={range ? rangeLabel : partial ? "ამ თვეში დღემდე" : monthName(selected.year, selected.month)}
+                value={money(r.stockSpend.period)}
+                hint={r.stockSpend.periodByFounder > 0 ? `მათ შორის პირადად: ${money(r.stockSpend.periodByFounder)}` : undefined}
+              />
+              <Figure
+                label="სულ, დასაწყისიდან"
+                value={money(r.stockSpend.allTime)}
+                hint={r.stockSpend.allTimeByFounder > 0 ? `მათ შორის პირადად: ${money(r.stockSpend.allTimeByFounder)}` : undefined}
+              />
+            </div>
+            <p className="mt-3 text-caption text-zinc-500">
+              შესყიდვებზე გადახდილი თანხა (საქონელი, კარგო, განბაჟება) გადახდის თარიღით. ეს ხარჯი არ არის: მოგებაში
+              თვითღირებულებად შედის, როცა ერთეული იყიდება; გაუყიდავი ნაწილი „მარაგში“ ჩანს.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Money still to come (forecast, not counted in net worth) */}
       <Card>
@@ -293,33 +385,19 @@ export default async function FinancesPage({ searchParams }: {
           </p>
         </CardContent>
       </Card>
+      </>}
 
-      {/* Money put into stock */}
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <Link href="/admin/purchases" className="hover:underline">საქონელზე დახარჯული</Link>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Figure
-              label={range ? rangeLabel : partial ? "ამ თვეში დღემდე" : monthName(selected.year, selected.month)}
-              value={money(r.stockSpend.period)}
-              hint={r.stockSpend.periodByFounder > 0 ? `მათ შორის პირადად: ${money(r.stockSpend.periodByFounder)}` : undefined}
-            />
-            <Figure
-              label="სულ, დასაწყისიდან"
-              value={money(r.stockSpend.allTime)}
-              hint={r.stockSpend.allTimeByFounder > 0 ? `მათ შორის პირადად: ${money(r.stockSpend.allTimeByFounder)}` : undefined}
-            />
-          </div>
-          <p className="mt-3 text-caption text-zinc-500">
-            შესყიდვებზე გადახდილი თანხა (საქონელი, კარგო, განბაჟება) გადახდის თარიღით. ეს ხარჯი არ არის: მოგებაში
-            თვითღირებულებად შედის, როცა ერთეული იყიდება; გაუყიდავი ნაწილი „მარაგში“ ჩანს.
-          </p>
-        </CardContent>
-      </Card>
+      {tab === "products" && <>
+      {/* Where leads cost money */}
+      <StatGrid columns={2}>
+          <Stat label="რეკლამა 1 ლიდზე" value={acq.costPerLead == null ? "—" : money(acq.costPerLead)}
+            hint={`${acq.leads} ლიდი ამ პერიოდში`} />
+          <Stat label="რეკლამა 1 დადასტურებულზე" value={acq.costPerConfirmed == null ? "—" : money(acq.costPerConfirmed)}
+            hint={`${acq.confirmed} დადასტურდა${acq.leads > 0 ? ` (${((acq.confirmed / acq.leads) * 100).toFixed(0)}%)` : ""}`} />
+      </StatGrid>
+
+      {/* What one order earns, what refusals cost, and how far ads can go */}
+      <UnitEconomicsSection unit={r.unit} current={c} costPerLead={acq.costPerLead} position={pos} expected={exp} />
 
       {/* Products */}
       <Card>
@@ -394,47 +472,7 @@ export default async function FinancesPage({ searchParams }: {
           </div>
         )}
       </Card>
-
-      {/* History */}
-      <Card>
-        <CardHeader><CardTitle>თვეების მიხედვით</CardTitle></CardHeader>
-        <CardContent>
-          <MonthlyTrend rows={[...r.history].reverse()} />
-        </CardContent>
-        <TableBox className="max-h-[calc(100dvh-8rem)] border-t border-zinc-200">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead stickyLeft>თვე</TableHead>
-                <TableHead numeric>შემოსავალი</TableHead>
-                <TableHead numeric>მოგება რეკლამამდე</TableHead>
-                <TableHead numeric>მარკეტინგი</TableHead>
-                <TableHead numeric>წმინდა მოგება</TableHead>
-                <TableHead numeric>მიტანილი</TableHead>
-                <TableHead numeric>მიტანის %</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {r.history.map((h) => (
-                <TableRow key={`${h.year}-${h.month}`}>
-                  <TableCell stickyLeft>
-                    <Link href={`/admin/finances?month=${monthKey(h)}`} className="hover:underline">
-                      {monthName(h.year, h.month)}
-                    </Link>
-                    {h.partial && <span className="text-caption text-zinc-500"> (მიმდინარე)</span>}
-                  </TableCell>
-                  <TableCell numeric>{money(h.revenue)}</TableCell>
-                  <TableCell numeric>{money(h.grossProfit)}</TableCell>
-                  <TableCell numeric className="text-zinc-600">{money(h.marketing)}</TableCell>
-                  <TableCell numeric className={cn("font-bold", h.netProfit < 0 && "text-red-700")}>{money(h.netProfit)}</TableCell>
-                  <TableCell numeric>{h.delivered}</TableCell>
-                  <TableCell numeric>{pct(h.deliveryRate)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableBox>
-      </Card>
+      </>}
     </Page>
   );
 }
