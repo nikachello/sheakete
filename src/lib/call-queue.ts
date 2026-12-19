@@ -61,3 +61,21 @@ export function fillScript(
     .replaceAll("{price}", v.price || "")
     .replaceAll("{city}", v.city || "");
 }
+
+/**
+ * Quick choices for "call back when?", in the caller's local time: in an
+ * hour, this evening (while it is still ahead), tomorrow morning and evening.
+ */
+export function callbackPresets(now: Date): { label: string; at: Date }[] {
+  const at = (dayOffset: number, hour: number) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() + dayOffset);
+    d.setHours(hour, 0, 0, 0);
+    return d;
+  };
+  const presets = [{ label: "1 საათში", at: new Date(now.getTime() + 60 * 60_000) }];
+  // "This evening" only while it is at least half an hour away.
+  if (at(0, 19).getTime() - now.getTime() >= 30 * 60_000) presets.push({ label: "დღეს 19:00", at: at(0, 19) });
+  presets.push({ label: "ხვალ 11:00", at: at(1, 11) }, { label: "ხვალ 19:00", at: at(1, 19) });
+  return presets;
+}

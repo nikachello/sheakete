@@ -36,3 +36,14 @@ test("the script is filled with the lead's details", () => {
     "გამარჯობა, ნინო! ნათურა, 54.00 ₾. ",
   );
 });
+
+test("callback presets: this evening only while it is still ahead", async () => {
+  const { callbackPresets } = await import("../src/lib/call-queue");
+  const hm = (d: Date) => `${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+  // Local-time dates, so the test does not depend on the machine's zone.
+  const noon = callbackPresets(new Date(2026, 11, 19, 12, 30));
+  assert.deepEqual(noon.map((p) => p.label), ["1 საათში", "დღეს 19:00", "ხვალ 11:00", "ხვალ 19:00"]);
+  assert.deepEqual(noon.map((p) => hm(p.at)), ["19 13:30", "19 19:00", "20 11:00", "20 19:00"]);
+  const evening = callbackPresets(new Date(2026, 11, 19, 18, 45));
+  assert.deepEqual(evening.map((p) => p.label), ["1 საათში", "ხვალ 11:00", "ხვალ 19:00"]);
+});

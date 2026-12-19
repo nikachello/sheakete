@@ -8,7 +8,7 @@ import { X } from "lucide-react";
 import { toast } from "sonner";
 import { cancelLead, markAsNoAnswer, scheduleCallback } from "@/actions/admin/leads-actions";
 import { undoOrderStage } from "@/actions/admin/orders-actions";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { OrderFormDialog } from "@/components/admin/orders/OrderFormDialog";
 import { OrderHistoryButton } from "@/components/admin/orders/OrderHistoryDialog";
@@ -26,6 +26,8 @@ import { formatMoney } from "@/lib/money";
 import { CANCEL_REASONS, OTHER_REASON } from "@/lib/orders/cancel-reasons";
 import { formatDate, formatDateTime } from "@/lib/format-date";
 import { formatPhone } from "@/lib/phone";
+import { cn } from "@/lib/utils";
+import { callbackPresets } from "@/lib/call-queue";
 
 const formatWhen = (d: Date) =>
   formatDateTime(d, { year: false });
@@ -51,9 +53,11 @@ const StatusBadge = ({ lead }: { lead: Lead }) => {
  * After a lead moves: say what happened, offer one-click undo, and reload the
  * list so the row, the tab counts and the stat cards all show the new state.
  */
-function useLeadMoved(lead: Lead) {
+function useLeadMoved(lead: Lead, next?: string) {
   const router = useRouter();
   return (message: string, undoable = true) => {
+    // On the call screen the card moves on to the next lead in the queue.
+    if (next) router.replace(next);
     router.refresh();
     toast.success(`${lead.customerName}: ${message}`, undoable ? {
       action: {
@@ -78,12 +82,32 @@ function defaultCallbackTime() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function CallbackDialog({ lead, open, onOpenChange }: { lead: Lead; open: boolean; onOpenChange: (v: boolean) => void }) {
+/** A Date as a datetime-local value (local time). */
+function toLocalInput(d: Date) {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Mounted with the dialog, so "in 1 hour" counts from the moment it opens. */
+function CallbackPresets({ value, onPick }: { value: string; onPick: (v: string) => void }) {
+  const [presets] = useState(() => callbackPresets(new Date()).map((p) => ({ label: p.label, value: toLocalInput(p.at) })));
+  return (
+    <div className="mb-2 flex flex-wrap gap-2">
+      {presets.map((p) => (
+        <Button key={p.label} type="button" size="sm" variant={value === p.value ? "default" : "outline"} onClick={() => onPick(p.value)}>
+          {p.label}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+function CallbackDialog({ lead, open, onOpenChange, next }: { lead: Lead; open: boolean; onOpenChange: (v: boolean) => void; next?: string }) {
   const [when, setWhen] = useState(defaultCallbackTime);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const moved = useLeadMoved(lead);
+  const moved = useLeadMoved(lead, next);
 
   const submit = async () => {
     setBusy(true);
@@ -108,6 +132,7 @@ function CallbackDialog({ lead, open, onOpenChange }: { lead: Lead; open: boolea
         </DialogHeader>
         <div className="space-y-3">
           <Field label="როდის დავურეკო?">
+            <CallbackPresets value={when} onPick={setWhen} />
             <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
           </Field>
           <Field label="შენიშვნა (არასავალდებულო)">
@@ -125,14 +150,14 @@ function CallbackDialog({ lead, open, onOpenChange }: { lead: Lead; open: boolea
 }
 
 /** Cancel with a reason, so lost leads can be counted by why they were lost. */
-function CancelDialog({ lead, open, onOpenChange }: { lead: Lead; open: boolean; onOpenChange: (v: boolean) => void }) {
+function CancelDialog({ lead, open, onOpenChange, next }: { lead: Lead; open: boolean; onOpenChange: (v: boolean) => void; next?: string }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [other, setOther] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const reason = picked === OTHER_REASON ? other.trim() : picked;
-  const moved = useLeadMoved(lead);
+  const moved = useLeadMoved(lead, next);
 
   const submit = async () => {
     if (!reason) return;
@@ -187,15 +212,42 @@ function CancelDialog({ lead, open, onOpenChange }: { lead: Lead; open: boolean;
   );
 }
 
-/** Call outcomes for one lead. Also used on the Today screen. */
-export function LeadActions({ lead }: { lead: Lead }) {
+/** A key hint inside a button. */
+function Key({ children }: { children: string }) {
+  return <kbd className="ml-1 rounded border border-current/30 px-1 font-sans text-caption font-normal opacity-70">{children}</kbd>;
+}
+
+/**
+ * Call outcomes for one lead. Also used on the Today screen.
+ * On the call screen (`callScreen`) the buttons are large, keys 1–4 press
+ * them, and after an outcome the card moves on (`next`).
+ */
+export function LeadActions({ lead, callScreen = false, next }: { lead: Lead; callScreen?: boolean; next?: string }) {
   const [convertDialogOpen, setConvertDialogOpen] = useState(false);
   const [callbackOpen, setCallbackOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
 
   const [busy, setBusy] = useState(false);
   const router = useRouter();
-  const moved = useLeadMoved(lead);
+  const moved = useLeadMoved(lead, next);
+  const size = callScreen ? "lg" : "sm";
+  const big = callScreen ? "h-11 px-5" : undefined;
+
+  // Keys 1–4 on the call screen. Not while typing or while any dialog is open.
+  const keys = useRef<Record<string, () => void>>({});
+  useEffect(() => {
+    if (!callScreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const el = e.target as HTMLElement | null;
+      if (el?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      const run = keys.current[e.key];
+      if (run) { e.preventDefault(); run(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [callScreen]);
 
   // One click = one action: the busy flag stops a double click logging two tries.
   const run = async (action: () => Promise<{ success: boolean; error?: string }>) => {
@@ -216,6 +268,13 @@ export function LeadActions({ lead }: { lead: Lead }) {
     return res;
   });
 
+  const open = lead.status !== "CONFIRMED" && lead.status !== "CANCELLED";
+  useEffect(() => {
+    keys.current = open
+      ? { "1": () => setConvertDialogOpen(true), "2": handleNoAnswer, "3": () => setCallbackOpen(true), "4": () => setCancelOpen(true) }
+      : {};
+  });
+
   if (lead.status === "CANCELLED" && lead.previousStatus) {
     return (
       <Button size="sm" variant="outline" loading={busy} title="ლიდი ისევ დასარეკ სიაში დაბრუნდება"
@@ -234,26 +293,32 @@ export function LeadActions({ lead }: { lead: Lead }) {
   }
 
   return (
-    <div className="flex items-center gap-1.5">
-      <Button size="sm" onClick={() => setConvertDialogOpen(true)}>
-        დადასტურება
+    <div className={callScreen ? "flex flex-wrap items-center gap-2" : "flex items-center gap-1.5"}>
+      <Button size={size} className={big} onClick={() => setConvertDialogOpen(true)}>
+        დადასტურება{callScreen && <Key>1</Key>}
       </Button>
 
       {/* On a NO_ANSWER lead this records another unanswered try. */}
-      <Button size="sm" variant="outline" onClick={handleNoAnswer} disabled={busy}>
-        {lead.status === "NO_ANSWER" ? "ისევ არ პასუხობს" : "არ პასუხობს"}
+      <Button size={size} className={big} variant="outline" onClick={handleNoAnswer} disabled={busy}>
+        {lead.status === "NO_ANSWER" ? "ისევ არ პასუხობს" : "არ პასუხობს"}{callScreen && <Key>2</Key>}
       </Button>
 
-      <Button size="sm" variant="outline" onClick={() => setCallbackOpen(true)}>
-        გადარეკვა
+      <Button size={size} className={big} variant="outline" onClick={() => setCallbackOpen(true)}>
+        გადარეკვა{callScreen && <Key>3</Key>}
       </Button>
 
-      <Button size="icon-sm" variant="ghost" className="text-zinc-500 hover:text-red-700" onClick={() => setCancelOpen(true)} aria-label="ლიდის გაუქმება" title="ლიდის გაუქმება">
-        <X />
-      </Button>
+      {callScreen ? (
+        <Button size={size} variant="outline" className={cn(big, "text-red-700 hover:text-red-800")} onClick={() => setCancelOpen(true)}>
+          გაუქმება<Key>4</Key>
+        </Button>
+      ) : (
+        <Button size="icon-sm" variant="ghost" className="text-zinc-500 hover:text-red-700" onClick={() => setCancelOpen(true)} aria-label="ლიდის გაუქმება" title="ლიდის გაუქმება">
+          <X />
+        </Button>
+      )}
 
-      <CallbackDialog lead={lead} open={callbackOpen} onOpenChange={setCallbackOpen} />
-      <CancelDialog lead={lead} open={cancelOpen} onOpenChange={setCancelOpen} />
+      <CallbackDialog lead={lead} open={callbackOpen} onOpenChange={setCallbackOpen} next={next} />
+      <CancelDialog lead={lead} open={cancelOpen} onOpenChange={setCancelOpen} next={next} />
 
       <OrderFormDialog
         open={convertDialogOpen}
