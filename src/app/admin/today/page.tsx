@@ -61,7 +61,7 @@ function Row({ order, meta, actions }: { order: Order; meta: React.ReactNode; ac
         </div>
         <div className="text-caption text-zinc-600">{meta}</div>
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1 md:shrink-0 md:flex-nowrap">
         {actions}
         <OrderEditButton order={order} />
         <OrderHistoryButton orderId={order.id} title={order.customerName} />

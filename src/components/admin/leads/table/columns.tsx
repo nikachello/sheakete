@@ -33,7 +33,7 @@ import { callbackPresets } from "@/lib/call-queue";
 const formatWhen = (d: Date) =>
   formatDateTime(d, { year: false });
 
-const StatusBadge = ({ lead }: { lead: Lead }) => {
+export const StatusBadge = ({ lead }: { lead: Lead }) => {
   const due = lead.status === "CALLBACK" && lead.followUpAt ? new Date(lead.followUpAt) : null;
   const [now] = useState(() => Date.now()); // fixed per render pass; the page refreshes after each action
   const overdue = due != null && due.getTime() <= now;
@@ -294,7 +294,7 @@ export function LeadActions({ lead, callScreen = false, next }: { lead: Lead; ca
   }
 
   return (
-    <div className={callScreen ? "flex flex-wrap items-center gap-2" : "flex items-center gap-1.5"}>
+    <div className={callScreen ? "flex flex-wrap items-center gap-2" : "flex flex-wrap items-center gap-1.5 sm:flex-nowrap"}>
       <Button size={size} className={big} onClick={() => setConvertDialogOpen(true)}>
         დადასტურება{callScreen && <Key>1</Key>}
       </Button>

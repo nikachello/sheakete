@@ -45,7 +45,12 @@ import { orderColumnsEnhanced, DEFAULT_HIDDEN_COLUMNS, NARROW_HIDDEN_COLUMNS, ty
 import { exportToCSV, printReport } from "./export-utils";
 import { formatMoney } from "@/lib/money";
 import { packingListHtml } from "@/lib/packing-list";
-import { formatDateTime } from "@/lib/format-date";
+import { formatDate, formatDateTime } from "@/lib/format-date";
+import { formatPhone } from "@/lib/phone";
+import Link from "next/link";
+import { OrderStageCell } from "./OrderStageCell";
+import { OrderEditButton } from "../OrderEditDialog";
+import { OrderHistoryButton } from "../OrderHistoryDialog";
 import { shipOrders } from "@/actions/admin/orders-actions";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -440,7 +445,39 @@ export function OrdersTableComplete({ orders, today, timeZone }: {
       )}
 
       {/* Table: one scroll box, sticky header, sticky first column */}
-      <TableBox className="max-h-[70dvh] border-t border-zinc-200 lg:max-h-none lg:min-h-0 lg:flex-1">
+      {/* Phone: one card per order, with the status and the buttons in reach of a thumb. */}
+      <ul className="divide-y divide-zinc-100 border-t border-zinc-200 sm:hidden">
+        {table.getRowModel().rows.length === 0 && (
+          <li className="px-3 py-6 text-center text-zinc-500">{orders.length === 0 ? "შეკვეთები ჯერ არ არის." : "ამ ფილტრით შეკვეთა არ მოიძებნა."}</li>
+        )}
+        {table.getRowModel().rows.map(({ original: o, ...row }) => (
+          <li key={o.id} className="flex gap-2.5 px-3 py-2.5">
+            <input type="checkbox" className="mt-1 size-4 shrink-0 accent-zinc-900" aria-label={`მონიშვნა: ${o.customerName}`}
+              checked={row.getIsSelected()} onChange={row.getToggleSelectedHandler()} />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-2">
+                <Link href={`/admin/orders/${o.id}`} className="min-w-0 truncate font-bold">{o.customerName}</Link>
+                <OrderStageCell order={o} />
+              </div>
+              <div className="truncate text-zinc-600">
+                {o.productTitle ?? "—"}{o.quantity > 1 && ` × ${o.quantity}`} · <span className="tabular-nums">{formatMoney(o.expectedPrice)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0 truncate text-caption text-zinc-500">
+                  <a href={`tel:${o.customerPhone}`} className="tabular-nums text-zinc-700 underline underline-offset-2">{formatPhone(o.customerPhone)}</a>
+                  {o.city && ` · ${o.city}`} · {formatDate(o.createdAt, { year: false })}
+                </span>
+                <span className="flex shrink-0 items-center">
+                  <OrderEditButton order={o} />
+                  <OrderHistoryButton orderId={o.id} title={o.customerName} />
+                </span>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <TableBox className="hidden max-h-[70dvh] border-t border-zinc-200 sm:block lg:max-h-none lg:min-h-0 lg:flex-1">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((hg) => (
