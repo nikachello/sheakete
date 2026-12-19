@@ -10,6 +10,8 @@ import { monthKey, monthName } from "@/lib/months";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MonthlyTrend } from "@/components/admin/finances/MonthlyTrend";
 import { UnitEconomicsSection } from "@/components/admin/finances/UnitEconomics";
+import { ProductProfitTable } from "@/components/admin/finances/PerOrderProfit";
+import { perProductBreakdown } from "@/lib/unit-economics";
 import { formatMoney } from "@/lib/money";
 import { courierDebtLabel } from "@/lib/courier-account";
 import { Page } from "@/components/admin/ui/page";
@@ -113,6 +115,8 @@ export default async function FinancesPage({ searchParams }: {
   const periodLabel = range ? rangeLabel : partial ? "თვე დღემდე" : monthName(selected.year, selected.month);
   const nothingToCompare = range ? "შესადარებელი პერიოდი არ არის" : "შესადარებელი თვე არ არის";
 
+  // Ad spend is known per product only when Meta is synced.
+  const perProduct = perProductBreakdown(r.products, r.ads.synced);
   // The period as it goes into links, so switching a tab keeps it.
   const periodQuery = range
     ? range.preset ? `range=${range.preset}` : `from=${range.from}&to=${range.to}`
@@ -397,7 +401,9 @@ export default async function FinancesPage({ searchParams }: {
       </StatGrid>
 
       {/* What one order earns, what refusals cost, and how far ads can go */}
-      <UnitEconomicsSection unit={r.unit} current={c} costPerLead={acq.costPerLead} position={pos} expected={exp} />
+      <UnitEconomicsSection unit={r.unit} products={perProduct} current={c} costPerLead={acq.costPerLead} position={pos} expected={exp} />
+
+      <ProductProfitTable products={perProduct} period={periodLabel} />
 
       {/* Products */}
       <Card>

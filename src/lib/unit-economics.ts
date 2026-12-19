@@ -141,3 +141,49 @@ export function repeatBuyers(phones: readonly string[], before: ReadonlySet<stri
   }
   return { orders: phones.length, repeat, share: phones.length ? (repeat / phones.length) * 100 : null };
 }
+
+/** One product's averages per delivered order. Shared costs (rent, salaries, tax) are not split by product. */
+export interface ProductOrderBreakdown {
+  productId: string | null;
+  title: string;
+  orders: number;
+  failed: number;
+  price: number;
+  productCost: number;
+  delivery: number;
+  /** Courier fees lost on this product's refused / returned parcels, spread over its delivered ones. */
+  refusals: number;
+  /** This product's own ad spend per delivered order; null when ad spend is not known per product. */
+  ads: number | null;
+  /** Price minus the lines above. */
+  net: number;
+  /** `net` as a share of the price, in percent. */
+  margin: number | null;
+}
+
+/**
+ * The per-order breakdown for each product that had a delivery, most delivered first.
+ * `adsKnown` says whether ad spend is tracked per product (Meta synced and linked).
+ */
+export function perProductBreakdown(
+  products: readonly {
+    productId: string | null; title: string; delivered: number; failed: number;
+    revenue: number; productCost: number; deliveryCosts: number; failedCosts: number; adSpend?: number;
+  }[],
+  adsKnown: boolean,
+): ProductOrderBreakdown[] {
+  return products
+    .filter((p) => p.delivered > 0)
+    .map((p) => {
+      const n = p.delivered;
+      const price = p.revenue / n;
+      const ads = adsKnown ? (p.adSpend ?? 0) / n : null;
+      const net = price - p.productCost / n - p.deliveryCosts / n - p.failedCosts / n - (ads ?? 0);
+      return {
+        productId: p.productId, title: p.title, orders: n, failed: p.failed,
+        price, productCost: p.productCost / n, delivery: p.deliveryCosts / n, refusals: p.failedCosts / n,
+        ads, net, margin: price > 0 ? (net / price) * 100 : null,
+      };
+    })
+    .sort((a, b) => b.orders - a.orders || a.title.localeCompare(b.title, "ka"));
+}
