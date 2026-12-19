@@ -81,6 +81,12 @@ function Entry({ e }: { e: OrderHistoryEntry }) {
   );
 }
 
+/** The timeline itself, oldest first: used by the dialog and the order page. */
+export function HistoryList({ entries }: { entries: OrderHistoryEntry[] }) {
+  if (entries.length === 0) return <p className="text-zinc-500">ჩანაწერები არ არის.</p>;
+  return <ol>{entries.map((e) => <Entry key={e.id} e={e} />)}</ol>;
+}
+
 export function OrderHistoryButton({ orderId, title }: { orderId: string; title?: string }) {
   const [open, setOpen] = useState(false);
   const [entries, setEntries] = useState<OrderHistoryEntry[] | null>(null);
@@ -113,12 +119,7 @@ export function OrderHistoryButton({ orderId, title }: { orderId: string; title?
               {[0, 1, 2].map((i) => <div key={i} className="h-4 rounded bg-zinc-100" />)}
             </div>
           )}
-          {entries?.length === 0 && <p className="text-zinc-500">ჩანაწერები არ არის.</p>}
-          {entries && entries.length > 0 && (
-            <ol>
-              {entries.map((e) => <Entry key={e.id} e={e} />)}
-            </ol>
-          )}
+          {entries && <HistoryList entries={entries} />}
         </DialogContent>
       </Dialog>
     </>

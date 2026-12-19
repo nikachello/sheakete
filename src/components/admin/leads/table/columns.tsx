@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ColumnDef } from "@tanstack/react-table";
 import { Lead } from "@/types/leads";
 import { Badge } from "@/components/ui/badge";
@@ -348,7 +349,7 @@ export const leadColumns: ColumnDef<Lead>[] = [
     header: "მომხმარებელი",
     cell: ({ row }) => (
       <div className="flex items-center gap-1">
-        <span className="font-bold">{row.getValue("customerName")}</span>
+        <Link href={`/admin/orders/${row.original.id}`} className="font-bold hover:underline" title="განაცხადის გვერდი">{row.getValue("customerName")}</Link>
         <OrderHistoryButton orderId={row.original.id} title={row.original.customerName} />
       </div>
     ),
