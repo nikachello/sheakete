@@ -1,6 +1,13 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { ChevronDown } from "lucide-react";
+import { useConfirm } from "@/components/admin/ui/confirm";
+import { PlaceCombobox } from "./PlaceCombobox";
+import { formatMoney } from "@/lib/money";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,7 +19,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Field, CheckboxLabel } from "@/components/admin/ui/field";
-import { SectionLabel } from "@/components/admin/ui/page";
 import { Banner } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -125,6 +131,24 @@ export function OrderFormDialog({
   const [shippingTouched, setShippingTouched] = useState(false);
   const [weightOverride, setWeightOverride] = useState<string | null>(null);
   const [express, setExpress] = useState(false);
+  // Costs fill themselves in from the tariff and the stock; they open only when asked for or when something is missing.
+  const [costsOpen, setCostsOpen] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const router = useRouter();
+  const confirm = useConfirm();
+
+  // Closing by Esc, the X or a click outside must not throw away what was typed.
+  const requestClose = async (next: boolean) => {
+    if (next) return onOpenChange(true);
+    if (loading) return;
+    if (dirty && !(await confirm({
+      title: "დავხურო შეუნახავად?",
+      description: "ჩაწერილი მონაცემები დაიკარგება.",
+      confirmLabel: "დახურვა",
+    }))) return;
+    setDirty(false);
+    onOpenChange(false);
+  };
 
   useEffect(() => {
     if (open) {
@@ -170,6 +194,8 @@ export function OrderFormDialog({
     setShippingTouched(false);
     setWeightOverride(null);
     setExpress(false);
+    setCostsOpen(false);
+    setDirty(false);
   };
 
   // ── Delivery pricing (derived) ─────────────────────────────────────────
@@ -204,6 +230,7 @@ export function OrderFormDialog({
     const product = products.find((p) => p._id === productId) || null;
     setSelectedProduct(product);
     setSelectedCombo("");
+    setDirty(true);
     setFormData((prev) => ({
       ...prev,
       productId,
@@ -278,8 +305,12 @@ export function OrderFormDialog({
         return;
       }
 
+      toast.success(mode === "convert"
+        ? `${formData.customerName}: შეკვეთა დადასტურდა`
+        : `${formData.customerName}: შეკვეთა დაემატა`);
       onOpenChange(false);
       resetForm();
+      router.refresh();
     } catch {
       setGeneralError("დაფიქსირდა შეცდომა. გთხოვთ სცადოთ თავიდან.");
     } finally {
@@ -290,14 +321,34 @@ export function OrderFormDialog({
   const getError = (field: string) =>
     errors.find((e) => e.field === field)?.message;
 
+  // Costs stay folded while the tariff and the stock fill them in. They open by
+  // themselves when one of them has an error.
+  const costFields = ["productCost", "parcelWeightKg", "shippingFee", "additionalCosts"];
+  const showCosts = costsOpen || errors.some((e) => costFields.includes(e.field));
+  const feeNumber = parseFloat(shippingFeeValue.replace(",", "."));
+  const feeMissing = formData.city.trim() !== "" && !(feeNumber > 0);
+  const unitCost = parseFloat(formData.productCost) > 0 ? parseFloat(formData.productCost) : stockCost;
+  const costsSummary = [
+    feeMissing ? "მიწოდების საფასური ვერ დაითვალა: ჩაწერეთ ხელით" : feeNumber > 0 ? `მიწოდება ${formatMoney(feeNumber)}` : "მიწოდება დაითვლება ქალაქის არჩევის შემდეგ",
+    weightKg != null && Number.isFinite(weightKg) && weightKg > 0 ? `${weightKg} კგ${expressOn ? ", ექსპრესი" : ""}` : null,
+    unitCost != null ? `თვითღირებულება ${formatMoney(unitCost)}` : null,
+    parseFloat(formData.additionalCosts) > 0 ? `დამატებითი ${formatMoney(parseFloat(formData.additionalCosts))}` : null,
+  ].filter(Boolean).join(" · ");
+
   const showComboSelect =
     selectedProduct?.combos && selectedProduct.combos.length > 0;
   const showManualCombo =
     selectedProduct && (!showComboSelect || !selectedCombo);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[720px]">
+    <Dialog open={open} onOpenChange={requestClose}>
+      <DialogContent
+        className="sm:max-w-[720px]"
+        // Esc closes an open suggestion list first; only the next Esc reaches the dialog.
+        onEscapeKeyDown={(e) => {
+          if ((e.target as HTMLElement | null)?.closest?.('[role="combobox"][aria-expanded="true"]')) e.preventDefault();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>
             {mode === "convert"
@@ -319,7 +370,7 @@ export function OrderFormDialog({
           </Banner>
         )}
 
-        <form onSubmit={handleSubmit} className="grid gap-3 sm:grid-cols-2">
+        <form onSubmit={handleSubmit} onChange={() => setDirty(true)} className="grid gap-3 sm:grid-cols-2">
           <FormField
             label="მომხმარებელი"
             error={getError("customerName")}
@@ -356,18 +407,16 @@ export function OrderFormDialog({
             />
           </FormField>
 
-          <FormField label="ქალაქი / სოფელი" error={getError("city")}>
-            <Input
-              value={formData.city}
-              onChange={(e) => setFormData((prev) => ({ ...prev, city: e.target.value }))}
-              placeholder="დაიწყეთ წერა: ბათუმი, ბულვანი..."
-              list="courier-places"
-              autoComplete="off"
-            />
+          <FormField label="ქალაქი / სოფელი" error={getError("city")} required>
             {/* The courier's own place list: picking from it gives the zone and price. */}
-            <datalist id="courier-places">
-              {courier?.places.map((p) => <option key={p.id} value={placeLabel(p)} />)}
-            </datalist>
+            <PlaceCombobox
+              value={formData.city}
+              onChange={(city) => { setDirty(true); setFormData((prev) => ({ ...prev, city })); }}
+              places={courier?.places ?? []}
+              placeholder="დაიწყეთ წერა: ბათუმი, ბულვანი..."
+              invalid={!!getError("city")}
+              required
+            />
             {courier && formData.city.trim() && (
               <p className={`text-caption ${place ? "text-zinc-500" : "text-amber-700"}`}>
                 {place && zone
@@ -377,8 +426,9 @@ export function OrderFormDialog({
             )}
           </FormField>
 
-          <FormField label="მისამართი" error={getError("address")}>
+          <FormField label="მისამართი" error={getError("address")} required>
             <Input
+              required
               value={formData.address}
               onChange={(e) =>
                 setFormData((prev) => ({ ...prev, address: e.target.value }))
@@ -471,8 +521,25 @@ export function OrderFormDialog({
             />
           </FormField>
 
-          <div className="grid gap-3 border-t border-zinc-200 pt-3 sm:col-span-2 sm:grid-cols-2">
-            <SectionLabel className="sm:col-span-2">ხარჯები</SectionLabel>
+          <div className="border-t border-zinc-200 pt-3 sm:col-span-2">
+            <button
+              type="button"
+              aria-expanded={showCosts}
+              onClick={() => setCostsOpen(!showCosts)}
+              className="flex w-full items-center justify-between gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15"
+            >
+              <span>
+                <span className="block font-bold text-zinc-900">ხარჯები</span>
+                <span className={cn("block text-caption", feeMissing ? "text-amber-700" : "text-zinc-500")}>{costsSummary}</span>
+              </span>
+              <span className="flex shrink-0 items-center gap-1 text-zinc-600">
+                {showCosts ? "დამალვა" : "შეცვლა"}
+                <ChevronDown className={cn("size-3.5 transition-transform duration-100", showCosts && "rotate-180")} />
+              </span>
+            </button>
+          </div>
+
+          <div className={cn("grid gap-3 sm:col-span-2 sm:grid-cols-2", !showCosts && "hidden")}>
 
             <FormField
               label="თვითღირებულება (1 ერთეული)"
@@ -617,7 +684,7 @@ export function OrderFormDialog({
             <Button
               type="button"
               variant="outline"
-              onClick={() => onOpenChange(false)}
+              onClick={() => requestClose(false)}
               disabled={loading}
             >
               გაუქმება

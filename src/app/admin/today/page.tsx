@@ -1,3 +1,4 @@
+import { formatPhone } from "@/lib/phone";
 import Link from "next/link";
 import type { Order } from "@prisma-client";
 import { requireAdmin } from "@/lib/admin-auth";
@@ -50,7 +51,7 @@ function Row({ order, meta, actions }: { order: Order; meta: React.ReactNode; ac
         <div className="flex flex-wrap items-baseline gap-x-2">
           <span className="font-bold">{order.customerName}</span>
           <a href={`tel:${order.customerPhone}`} className="text-zinc-600 hover:text-zinc-900 hover:underline">
-            {order.customerPhone}
+            {formatPhone(order.customerPhone)}
           </a>
         </div>
         <div className="truncate text-caption text-zinc-500">
