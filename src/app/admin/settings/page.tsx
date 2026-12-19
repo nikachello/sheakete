@@ -17,6 +17,7 @@ import { listCouriers } from "@/services/couriers/settlement.service";
 import { MetaAdsCard } from "@/components/admin/settings/MetaAdsCard";
 import { adSyncStatus, listAdCampaigns } from "@/services/ads/meta-ads.service";
 import { monthRangeInZone } from "@/lib/time";
+import { Page } from "@/components/admin/ui/page";
 
 export const dynamic = "force-dynamic";
 
@@ -42,8 +43,7 @@ export default async function SettingsPage() {
   const municipalities = [...new Set(places.map((p) => p.municipality))].sort((a, b) => a.localeCompare(b, "ka"));
 
   return (
-    <div className="space-y-6 pb-10 max-w-5xl">
-      <h1 className="text-3xl font-bold">პარამეტრები</h1>
+    <Page title="პარამეტრები" className="max-w-[960px]">
       <GeneralSettingsForm settings={settings} municipalities={municipalities} />
       <CouriersCard couriers={couriers.map(({ id, name, active, isDefault, deductsFees }) => ({ id, name, active, isDefault, deductsFees }))} />
       <MetaAdsCard
@@ -66,6 +66,6 @@ export default async function SettingsPage() {
         defaultUnitWeightKg={settings.defaultUnitWeightKg}
       />
       <CostRepairCard />
-    </div>
+    </Page>
   );
 }

@@ -23,7 +23,7 @@ export class FinancialCalculatorService {
 
   /**
    * Calculate financials for a single order
-   * ✅ SINGLE SOURCE OF TRUTH for order calculations
+   * SINGLE SOURCE OF TRUTH for order calculations
    */
   calculateOrderFinancials(order: OrderMoneyFields): OrderFinancials {
     const revenue = orderGrossRevenue(order);
@@ -43,7 +43,7 @@ export class FinancialCalculatorService {
 
   /**
    * Calculate period financials
-   * ✅ SINGLE SOURCE OF TRUTH for period calculations
+   * SINGLE SOURCE OF TRUTH for period calculations
    */
   async calculatePeriodFinancials(
     startDate: Date,

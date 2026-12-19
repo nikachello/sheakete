@@ -5,7 +5,9 @@ import { getCostRepairPlan, runCostRepair } from "@/actions/admin/settings-actio
 import type { CostRepairPlan } from "@/services/orders/cost-fill";
 import { STAGE_LABELS } from "@/lib/orders/stages";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeaderRow } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBox, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatMoney } from "@/lib/money";
 
 const money = formatMoney;
@@ -39,54 +41,53 @@ export function CostRepairCard() {
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>თვითღირებულების შევსება</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3 text-sm">
-        <p className="text-zinc-600">
-          შეკვეთები, რომლებიც თვითღირებულების გარეშე (0) შეინახა, მოგებას ზრდიან. აქ ერთხელ შეივსება:
-          გაგზავნილზე — გაგზავნის დღის ფასით, დანარჩენზე — მარაგის ახლანდელი საშუალო ფასით.
-          ახალ შეკვეთებს ეს ავტომატურად ევსებათ დადასტურებისას.
-        </p>
-
-        {!plan && (
-          <Button variant="outline" onClick={check} disabled={busy}>{busy ? "..." : "შემოწმება"}</Button>
-        )}
-
+      <CardHeaderRow
+        title="თვითღირებულების შევსება"
+        description="შეკვეთები, რომლებიც თვითღირებულების გარეშე (0) შეინახა, მოგებას ზრდიან. აქ ერთხელ შეივსება: გაგზავნილზე გაგზავნის დღის ფასით, დანარჩენზე მარაგის ახლანდელი საშუალო ფასით. ახალ შეკვეთებს ეს ავტომატურად ევსებათ დადასტურებისას."
+        actions={!plan && <Button variant="outline" size="sm" onClick={check} loading={busy}>შემოწმება</Button>}
+      />
+      <CardContent className="space-y-3">
         {plan && plan.fills.length === 0 && (
-          <p className="text-green-700">
-            ✓ შესავსები შეკვეთა არ არის.
-            {plan.unknown > 0 && <span className="text-zinc-600"> ({plan.unknown} შეკვეთის პროდუქტს ფასი არ აქვს მარაგში.)</span>}
+          <p className="flex flex-wrap items-center gap-2">
+            <Badge tone="success">შესავსები შეკვეთა არ არის</Badge>
+            {plan.unknown > 0 && <span className="text-zinc-500">{plan.unknown} შეკვეთის პროდუქტს ფასი არ აქვს მარაგში.</span>}
           </p>
         )}
 
         {plan && plan.fills.length > 0 && (
           <div className="space-y-3">
             <p>
-              შეივსება <b>{plan.fills.length}</b> შეკვეთა ({fromShipment} — გაგზავნის ფასით, {plan.fills.length - fromShipment} — საშუალო ფასით).
+              შეივსება <b>{plan.fills.length}</b> შეკვეთა ({fromShipment} გაგზავნის ფასით, {plan.fills.length - fromShipment} საშუალო ფასით).
               {impact > 0 && <> მიტანილი შეკვეთების მოგება შემცირდება <b>{money(impact)}</b>-ით.</>}
-              {plan.unknown > 0 && <span className="text-zinc-600"> {plan.unknown} შეკვეთა დარჩება — მათ პროდუქტს ფასი არ აქვს მარაგში.</span>}
+              {plan.unknown > 0 && <span className="text-zinc-500"> {plan.unknown} შეკვეთა დარჩება: მათ პროდუქტს ფასი არ აქვს მარაგში.</span>}
             </p>
-            <div className="max-h-64 overflow-y-auto rounded border">
-              <table className="w-full text-xs">
-                <thead className="bg-zinc-50 text-left">
-                  <tr><th className="p-2">მომხმარებელი</th><th className="p-2">პროდუქტი</th><th className="p-2">სტატუსი</th><th className="p-2">ფასი (1 ერთ.)</th></tr>
-                </thead>
-                <tbody>
+            <TableBox className="max-h-64 rounded-lg border border-zinc-200">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>მომხმარებელი</TableHead>
+                    <TableHead>პროდუქტი</TableHead>
+                    <TableHead>სტატუსი</TableHead>
+                    <TableHead numeric>ფასი (1 ერთ.)</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {plan.fills.map((f) => (
-                    <tr key={f.id} className="border-t">
-                      <td className="p-2">{f.customerName}</td>
-                      <td className="p-2">{f.productTitle ?? "—"}</td>
-                      <td className="p-2">{STAGE_LABELS[f.status]}</td>
-                      <td className="p-2">{money(f.cost)} <span className="text-zinc-500">{f.source === "shipment" ? "გაგზ." : "საშ."}</span></td>
-                    </tr>
+                    <TableRow key={f.id}>
+                      <TableCell>{f.customerName}</TableCell>
+                      <TableCell className="max-w-[240px] truncate">{f.productTitle ?? "—"}</TableCell>
+                      <TableCell>{STAGE_LABELS[f.status]}</TableCell>
+                      <TableCell numeric>
+                        {money(f.cost)} <span className="text-caption text-zinc-500">{f.source === "shipment" ? "გაგზ." : "საშ."}</span>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="flex gap-2">
-              <Button onClick={apply} disabled={busy}>{busy ? "..." : `შევსება (${plan.fills.length})`}</Button>
+                </TableBody>
+              </Table>
+            </TableBox>
+            <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setPlan(null)} disabled={busy}>გაუქმება</Button>
+              <Button onClick={apply} loading={busy}>შევსება ({plan.fills.length})</Button>
             </div>
           </div>
         )}

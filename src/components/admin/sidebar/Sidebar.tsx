@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { logoutAdmin } from "@/actions/admin/auth-actions";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 type Item = { label: string; icon: typeof Activity; href: string };
 
@@ -114,7 +114,11 @@ export const Sidebar = ({ shopName }: { shopName: string }) => {
   const pathname = usePathname();
 
   // Close the drawer after navigating.
-  useEffect(() => setIsOpen(false), [pathname]);
+  const [lastPath, setLastPath] = useState(pathname);
+  if (pathname !== lastPath) {
+    setLastPath(pathname);
+    setIsOpen(false);
+  }
 
   return (
     <>

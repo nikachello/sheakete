@@ -2,6 +2,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { loginAdmin } from "@/actions/admin/auth-actions";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Field } from "@/components/admin/ui/field";
 
 export default function LoginPage() {
   const [password, setPassword] = useState("");
@@ -29,26 +32,23 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100">
-      <form
-        onSubmit={handleLogin}
-        className="p-8 bg-white rounded-xl shadow-md"
-      >
-        <h1 className="text-2xl font-bold mb-4">ადმინისტრაცია</h1>
-        <input
-          type="password"
-          placeholder="შეიყვანეთ პაროლი"
-          className="border p-2 rounded w-full mb-4"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
-        <button
-          disabled={loading}
-          className="w-full bg-[#8B5E3C] text-white py-2 rounded disabled:opacity-60"
-        >
-          შესვლა
-        </button>
+    <div className="admin-root flex min-h-dvh items-center justify-center bg-zinc-100 px-4 text-body text-zinc-900">
+      <form onSubmit={handleLogin} className="w-full max-w-[360px] space-y-4 rounded-xl border border-zinc-200 bg-white p-6">
+        <div>
+          <h1 className="text-title font-bold">ადმინისტრაცია</h1>
+          <p className="mt-0.5 text-zinc-500">შესასვლელად შეიყვანეთ პაროლი.</p>
+        </div>
+        <Field label="პაროლი" htmlFor="password" error={error || undefined}>
+          <Input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            autoFocus
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </Field>
+        <Button type="submit" className="w-full" loading={loading} disabled={!password}>შესვლა</Button>
       </form>
     </div>
   );

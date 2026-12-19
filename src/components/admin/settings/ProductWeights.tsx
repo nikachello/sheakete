@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { saveProductWeight } from "@/actions/admin/settings-actions";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeaderRow } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { EmptyState } from "@/components/admin/ui/page";
+import { Table, TableBox, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 function WeightRow({ id, title, saved, fallback }: { id: string; title: string; saved: number | undefined; fallback: number }) {
   const [value, setValue] = useState(saved == null ? "" : String(saved));
@@ -21,26 +23,27 @@ function WeightRow({ id, title, saved, fallback }: { id: string; title: string; 
   };
 
   return (
-    <tr className="border-b last:border-0">
-      <td className="p-2">{title}</td>
-      <td className="p-2">
+    <TableRow>
+      <TableCell className="max-w-[360px] truncate">{title}</TableCell>
+      <TableCell numeric className="w-28">
         <Input
-          className="h-8 w-24"
+          className="ml-auto h-7 w-20 text-right tabular-nums"
           type="number"
           step="0.01"
           min={0.01}
+          aria-label={`${title}: წონა, კგ`}
           value={value}
           placeholder={String(fallback)}
           onChange={(e) => { setValue(e.target.value); setState("idle"); }}
           onBlur={commit}
         />
-      </td>
-      <td className="p-2 text-xs w-24">
-        {state === "saving" && <span className="text-zinc-500">...</span>}
-        {state === "saved" && <span className="text-green-700">შენახულია</span>}
-        {state === "error" && <span className="text-red-600">არასწორია</span>}
-      </td>
-    </tr>
+      </TableCell>
+      <TableCell className="w-24 text-caption">
+        {state === "saving" && <span className="text-zinc-500">ინახება</span>}
+        {state === "saved" && <span className="text-zinc-500">შენახულია</span>}
+        {state === "error" && <span className="text-red-700">არასწორია</span>}
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -49,32 +52,30 @@ export function ProductWeights({
 }: { products: { id: string; title: string }[]; weights: Record<string, number>; defaultUnitWeightKg: number }) {
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>პროდუქტების წონა (შეფუთვით, 1 ერთეული)</CardTitle>
-        <p className="text-sm text-muted-foreground">
-          ამანათის წონა = ერთეულის წონა × რაოდენობა. ცარიელი = ნაგულისხმევი ({defaultUnitWeightKg} კგ).
-        </p>
-      </CardHeader>
-      <CardContent>
-        {products.length === 0 ? (
-          <p className="text-sm text-muted-foreground">პროდუქტები ვერ ჩაიტვირთა.</p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-muted-foreground border-b">
-                <th className="p-2 font-medium">პროდუქტი</th>
-                <th className="p-2 font-medium">კგ</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
+      <CardHeaderRow
+        title="პროდუქტების წონა (შეფუთვით, 1 ერთეული)"
+        description={`ამანათის წონა = ერთეულის წონა × რაოდენობა. ცარიელი = ნაგულისხმევი (${defaultUnitWeightKg} კგ). ინახება ველიდან გასვლისას.`}
+      />
+      {products.length === 0 ? (
+        <CardContent><EmptyState>პროდუქტები ვერ ჩაიტვირთა.</EmptyState></CardContent>
+      ) : (
+        <TableBox className="max-h-[480px] border-t border-zinc-200">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>პროდუქტი</TableHead>
+                <TableHead numeric>კგ</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {products.map((p) => (
                 <WeightRow key={p.id} id={p.id} title={p.title} saved={weights[p.id]} fallback={defaultUnitWeightKg} />
               ))}
-            </tbody>
-          </table>
-        )}
-      </CardContent>
+            </TableBody>
+          </Table>
+        </TableBox>
+      )}
     </Card>
   );
 }

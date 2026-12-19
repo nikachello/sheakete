@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, X, Zap } from "lucide-react";
+import { Plus, X } from "lucide-react";
+import { toast } from "sonner";
 import type { CourierZone } from "@prisma-client";
 import { ZONES, ZONE_LABELS, type CourierRateRow } from "@/lib/courier";
 import { saveCourierRates } from "@/actions/admin/settings-actions";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeaderRow } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
@@ -32,7 +33,6 @@ export function CourierRatesGrid({ rates }: { rates: CourierRateRow[] }) {
   const initial = toMatrix(rates);
   const [brackets, setBrackets] = useState(initial.brackets);
   const [cells, setCells] = useState(initial.cells);
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const setCell = (zone: CourierZone, i: number, patch: Partial<Cell>) =>
@@ -48,7 +48,6 @@ export function CourierRatesGrid({ rates }: { rates: CourierRateRow[] }) {
   };
 
   const save = async () => {
-    setStatus(null);
     const rows: CourierRateRow[] = [];
     for (const zone of ZONES) {
       brackets.forEach((b, i) => {
@@ -59,79 +58,79 @@ export function CourierRatesGrid({ rates }: { rates: CourierRateRow[] }) {
       });
     }
     if (rows.some((r) => [r.maxWeightKg, r.standardFee, r.expressFee].some((n) => !Number.isFinite(n)))) {
-      return setStatus({ ok: false, text: "ყველა შევსებული ველი უნდა იყოს რიცხვი" });
+      return void toast.error("ყველა შევსებული ველი უნდა იყოს რიცხვი");
     }
     setBusy(true);
     const res = await saveCourierRates(rows);
     setBusy(false);
-    setStatus(res.success ? { ok: true, text: "შენახულია" } : { ok: false, text: res.error });
+    if (res.success) toast.success("ტარიფები შენახულია");
+    else toast.error(res.error);
   };
 
   const lower = (i: number) => (i === 0 ? "0" : brackets[i - 1] || "?");
 
+  const cellInput = "h-7 w-16 text-right tabular-nums";
+
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>კურიერის ტარიფები</CardTitle>
-        <p className="text-sm text-muted-foreground">
-          ზონა × წონა. მარცხენა რიცხვი — სტანდარტი, <Zap className="inline size-3 text-orange-500" /> — ექსპრესი
-          (ცარიელი = სტანდარტის ტოლი). უარზე/დაბრუნებაზე კურიერის საფასური იგივეა, რაც მიწოდებაზე.
-        </p>
-      </CardHeader>
+      <CardHeaderRow
+        title="კურიერის ტარიფები"
+        description="ზონა × წონა. თითო უჯრაში: სტანდარტი / ექსპრესი (ცარიელი ექსპრესი = სტანდარტის ტოლი). უარზე და დაბრუნებაზე კურიერის საფასური იგივეა, რაც მიწოდებაზე."
+      />
       <CardContent className="overflow-x-auto">
-        <table className="text-sm">
+        <table className="border-separate border-spacing-0 text-body">
           <thead>
             <tr>
-              <th className="p-2 text-left font-medium text-muted-foreground">წონა, კგ</th>
+              <th className="h-9 pr-3 text-left text-caption font-normal text-zinc-500">წონა, კგ</th>
               {brackets.map((b, i) => (
-                <th key={i} className="p-2 font-medium">
-                  <div className="flex items-center gap-1 justify-center whitespace-nowrap">
-                    <span className="text-muted-foreground">{lower(i)} –</span>
+                <th key={i} className="px-2 font-normal">
+                  <div className="flex items-center justify-center gap-1 whitespace-nowrap">
+                    <span className="text-caption text-zinc-500">{lower(i)} –</span>
                     <Input
-                      className="h-8 w-16"
+                      className={cellInput}
                       type="number"
                       step="0.1"
+                      aria-label="წონის ზედა ზღვარი"
                       value={b}
                       onChange={(e) => setBrackets((prev) => prev.map((x, j) => (j === i ? e.target.value : x)))}
                     />
                     {brackets.length > 1 && (
-                      <button type="button" title="სვეტის წაშლა" className="text-zinc-400 hover:text-red-600" onClick={() => removeBracket(i)}>
-                        <X className="size-3.5" />
-                      </button>
+                      <Button type="button" size="icon-sm" variant="destructive-ghost" title="სვეტის წაშლა" aria-label="სვეტის წაშლა" onClick={() => removeBracket(i)}>
+                        <X />
+                      </Button>
                     )}
                   </div>
                 </th>
               ))}
-              <th className="p-2">
-                <Button size="icon" variant="ghost" className="size-8" title="წონის დამატება" onClick={addBracket}>
-                  <Plus className="size-4" />
+              <th className="px-2">
+                <Button size="icon-sm" variant="ghost" title="წონის დამატება" aria-label="წონის დამატება" onClick={addBracket}>
+                  <Plus />
                 </Button>
               </th>
             </tr>
           </thead>
           <tbody>
             {ZONES.map((zone) => (
-              <tr key={zone} className="border-t">
-                <td className="p-2 font-medium whitespace-nowrap">{ZONE_LABELS[zone]}</td>
+              <tr key={zone}>
+                <td className="whitespace-nowrap border-t border-zinc-100 py-1.5 pr-3">{ZONE_LABELS[zone]}</td>
                 {cells[zone].map((c, i) => (
-                  <td key={i} className="p-2">
+                  <td key={i} className="border-t border-zinc-100 px-2 py-1.5">
                     <div className="flex items-center gap-1">
-                      <Input className="h-8 w-16" type="number" step="0.01" min={0} value={c.standard} onChange={(e) => setCell(zone, i, { standard: e.target.value })} />
-                      <Zap className="size-3 text-orange-500 shrink-0" />
-                      <Input className="h-8 w-16" type="number" step="0.01" min={0} value={c.express} placeholder={c.standard} onChange={(e) => setCell(zone, i, { express: e.target.value })} />
+                      <Input className={cellInput} type="number" step="0.01" min={0} aria-label="სტანდარტი" value={c.standard} onChange={(e) => setCell(zone, i, { standard: e.target.value })} />
+                      <span className="text-zinc-400">/</span>
+                      <Input className={cellInput} type="number" step="0.01" min={0} aria-label="ექსპრესი" value={c.express} placeholder={c.standard} onChange={(e) => setCell(zone, i, { express: e.target.value })} />
                     </div>
                   </td>
                 ))}
-                <td />
+                <td className="border-t border-zinc-100" />
               </tr>
             ))}
           </tbody>
         </table>
-        <div className="flex items-center gap-3 mt-4">
-          <Button onClick={save} disabled={busy}>{busy ? "..." : "ტარიფების შენახვა"}</Button>
-          {status && <span className={`text-sm ${status.ok ? "text-green-700" : "text-red-600"}`}>{status.text}</span>}
-        </div>
       </CardContent>
+      <CardFooter>
+        <Button onClick={save} loading={busy}>ტარიფების შენახვა</Button>
+      </CardFooter>
     </Card>
   );
 }

@@ -3,52 +3,44 @@
 import { useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { syncCourierPlaces } from "@/actions/admin/settings-actions";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { toast } from "sonner";
+import { Card, CardContent, CardHeaderRow } from "@/components/ui/card";
+import { Banner } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
 export function CourierPlacesCard({ active, lastSyncedAt, url }: { active: number; lastSyncedAt: string | null; url: string }) {
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
   const sync = async () => {
     setBusy(true);
-    setStatus(null);
     const res = await syncCourierPlaces();
     setBusy(false);
-    setStatus(
-      res.success
-        ? { ok: true, text: `განახლდა: ${res.data?.active ?? 0} აქტიური ადგილი` }
-        : { ok: false, text: res.error },
-    );
+    if (res.success) toast.success(`განახლდა: ${res.data?.active ?? 0} აქტიური ადგილი`);
+    else toast.error(res.error);
   };
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>კურიერის ქალაქები და სოფლები</CardTitle>
-        <p className="text-sm text-muted-foreground">
-          შეკვეთაში ადგილის არჩევისას ზონა, ექსპრესის ხელმისაწვდომობა და ფასი ავტომატურად განისაზღვრება.
-        </p>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <p className="text-sm">
-          {active > 0 ? (
-            <>
-              <b>{active}</b> აქტიური ადგილი
-              {lastSyncedAt && <> · ბოლო განახლება {new Date(lastSyncedAt).toLocaleString("ka-GE")}</>}
-            </>
-          ) : (
-            <span className="text-amber-700">სია ჯერ არ არის ჩამოტვირთული — დააჭირეთ განახლებას.</span>
-          )}
-        </p>
-        <div className="flex items-center gap-3">
-          <Button onClick={sync} disabled={busy} variant={active ? "outline" : "default"}>
-            <RefreshCw className={`size-4 mr-1 ${busy ? "animate-spin" : ""}`} />
-            {busy ? "მიმდინარეობს..." : "კურიერისგან განახლება"}
+      <CardHeaderRow
+        title="კურიერის ქალაქები და სოფლები"
+        description="შეკვეთაში ადგილის არჩევისას ზონა, ექსპრესის ხელმისაწვდომობა და ფასი ავტომატურად განისაზღვრება."
+        actions={
+          <Button onClick={sync} loading={busy} variant={active ? "outline" : "default"} size="sm">
+            {!busy && <RefreshCw />}
+            კურიერისგან განახლება
           </Button>
-          {status && <span className={`text-sm ${status.ok ? "text-green-700" : "text-red-600"}`}>{status.text}</span>}
-        </div>
-        <p className="text-xs text-muted-foreground break-all">წყარო: {url}</p>
+        }
+      />
+      <CardContent className="space-y-2">
+        {active > 0 ? (
+          <p>
+            <span className="font-bold tabular-nums">{active}</span> აქტიური ადგილი
+            {lastSyncedAt && <span className="text-zinc-500">, ბოლო განახლება {new Date(lastSyncedAt).toLocaleString("ka-GE")}</span>}
+          </p>
+        ) : (
+          <Banner tone="warning">სია ჯერ არ არის ჩამოტვირთული. დააჭირეთ განახლებას.</Banner>
+        )}
+        <p className="break-all text-caption text-zinc-500">წყარო: {url}</p>
       </CardContent>
     </Card>
   );

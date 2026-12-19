@@ -5,7 +5,12 @@ import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { saveSettings } from "@/actions/admin/settings-actions";
 import { linkCampaignProduct, syncAdSpendNow } from "@/actions/admin/ads-actions";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { toast } from "sonner";
+import { Card, CardContent, CardHeaderRow } from "@/components/ui/card";
+import { Banner } from "@/components/ui/alert";
+import { Field, NativeSelect } from "@/components/admin/ui/field";
+import { SectionLabel } from "@/components/admin/ui/page";
+import { Table, TableBox, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { monthName } from "@/lib/months";
@@ -14,8 +19,6 @@ import { formatMoney } from "@/lib/money";
 
 const money = formatMoney;
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("ka-GE") : "—");
-
-type Msg = { ok: boolean; text: string } | null;
 
 function CampaignRow({ c, products }: { c: AdCampaignRow; products: { id: string; title: string }[] }) {
   const [value, setValue] = useState(c.productId ?? "");
@@ -27,32 +30,28 @@ function CampaignRow({ c, products }: { c: AdCampaignRow; products: { id: string
     setState(res.success ? "saved" : "error");
   };
   return (
-    <tr className="border-b last:border-0">
-      <td className="p-2">
-        {c.name}
-        <span className="block text-xs text-zinc-500">ბოლო ხარჯი: {c.lastDay ?? "—"}</span>
-      </td>
-      <td className="p-2 text-right whitespace-nowrap">{money(c.spend30)}</td>
-      <td className="p-2">
-        <select
-          className="h-8 w-full rounded border bg-background px-2 text-sm"
-          value={value}
-          onChange={(e) => change(e.target.value)}
-        >
-          <option value="">— არ არის მიბმული —</option>
+    <TableRow>
+      <TableCell className="max-w-[320px]">
+        <span className="block truncate">{c.name}</span>
+        <span className="block text-caption text-zinc-500">ბოლო ხარჯი: {c.lastDay ?? "—"}</span>
+      </TableCell>
+      <TableCell numeric>{money(c.spend30)}</TableCell>
+      <TableCell className="min-w-[220px]">
+        <NativeSelect value={value} aria-label="პროდუქტი" onChange={(e) => change(e.target.value)}>
+          <option value="">არ არის მიბმული</option>
           {products.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
           {/* A product removed from the catalogue keeps showing as linked. */}
           {c.productId && !products.some((p) => p.id === c.productId) && (
             <option value={c.productId}>{c.productTitle ?? c.productId}</option>
           )}
-        </select>
-      </td>
-      <td className="p-2 text-xs w-20">
-        {state === "saving" && <span className="text-zinc-500">...</span>}
-        {state === "saved" && <span className="text-green-700">შენახულია</span>}
-        {state === "error" && <span className="text-red-600">შეცდომა</span>}
-      </td>
-    </tr>
+        </NativeSelect>
+      </TableCell>
+      <TableCell className="w-24 text-caption">
+        {state === "saving" && <span className="text-zinc-500">ინახება</span>}
+        {state === "saved" && <span className="text-zinc-500">შენახულია</span>}
+        {state === "error" && <span className="text-red-700">შეცდომა</span>}
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -70,130 +69,112 @@ export function MetaAdsCard({ accountId, payer, status, campaigns, products, mon
   const [payerValue, setPayerValue] = useState(payer);
   const [month, setMonth] = useState(months[0] ? `${months[0].year}-${months[0].month}` : "");
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<Msg>(null);
+  const [accountError, setAccountError] = useState("");
 
   const save = async () => {
-    setMsg(null);
+    setAccountError("");
     if (!/^((act_)?\d{5,25})?$/.test(account.trim())) {
-      return setMsg({
-        ok: false,
-        text: account.trim().startsWith("EAA")
-          ? "ეს წვდომის ტოკენია — ის სერვერზე META_ADS_ACCESS_TOKEN-ში ჩაიწერება. აქ ანგარიშის ID (ციფრები) შეიყვანეთ."
+      return setAccountError(
+        account.trim().startsWith("EAA")
+          ? "ეს წვდომის ტოკენია: ის სერვერზე META_ADS_ACCESS_TOKEN-ში ჩაიწერება. აქ ანგარიშის ID (ციფრები) შეიყვანეთ."
           : "ანგარიშის ID მხოლოდ ციფრებია, მაგ. act_1234567890",
-      });
+      );
     }
     setBusy(true);
     const res = await saveSettings({ metaAdAccountId: account.trim(), metaAdsPayer: payerValue });
     setBusy(false);
-    setMsg(res.success ? { ok: true, text: "შენახულია" } : { ok: false, text: res.error });
-    if (res.success) router.refresh();
+    if (res.success) { toast.success("შენახულია"); router.refresh(); }
+    else toast.error(res.error);
   };
 
   const sync = async (whole: boolean) => {
     setBusy(true);
-    setMsg(null);
     const [y, m] = month.split("-").map(Number);
     const res = await syncAdSpendNow(whole ? { year: y, month: m } : undefined);
     setBusy(false);
-    setMsg(
-      res.success
-        ? { ok: true, text: `განახლდა ${res.data!.since} – ${res.data!.until}: ${money(res.data!.totalGel)}` }
-        : { ok: false, text: res.error },
-    );
-    if (res.success) router.refresh();
+    if (res.success) {
+      toast.success(`განახლდა ${res.data!.since} – ${res.data!.until}: ${money(res.data!.totalGel)}`);
+      router.refresh();
+    } else toast.error(res.error);
   };
 
   const dirty = account.trim() !== accountId || payerValue !== payer;
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Meta რეკლამის ხარჯი</CardTitle>
-        <p className="text-sm text-muted-foreground">
-          ყოველ საათში ავტომატურად იტვირთება ბოლო 7 დღე. დოლარი ₾-ში ითვლება ეროვნული ბანკის იმ დღის კურსით.
-          თვის ჯამი ხარჯებში „მარკეტინგად“ ჩაიწერება — ხელით აღარ შეიყვანოთ.
-        </p>
-      </CardHeader>
+      <CardHeaderRow
+        title="Meta რეკლამის ხარჯი"
+        description="ყოველ საათში ავტომატურად იტვირთება ბოლო 7 დღე. დოლარი ₾-ში ითვლება ეროვნული ბანკის იმ დღის კურსით. თვის ჯამი ხარჯებში „მარკეტინგად“ ჩაიწერება, ხელით აღარ შეიყვანოთ."
+      />
       <CardContent className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] items-end">
-          <label className="text-sm space-y-1">
-            <span className="text-zinc-600">რეკლამის ანგარიშის ID</span>
+        <div className="grid items-start gap-3 sm:grid-cols-[1fr_1fr_auto]">
+          <Field label="რეკლამის ანგარიშის ID" error={accountError || undefined}>
             <Input value={account} onChange={(e) => setAccount(e.target.value)} placeholder="act_1234567890" />
-          </label>
-          <label className="text-sm space-y-1">
-            <span className="text-zinc-600">ვინ იხდის</span>
-            <select
-              className="h-9 w-full rounded border bg-background px-2 text-sm"
-              value={payerValue}
-              onChange={(e) => setPayerValue(e.target.value as "founder" | "company")}
-            >
+          </Field>
+          <Field label="ვინ იხდის">
+            <NativeSelect value={payerValue} onChange={(e) => setPayerValue(e.target.value as "founder" | "company")}>
               <option value="founder">ჩემი პირადი ბარათი (კომპანია მმართებს)</option>
               <option value="company">კომპანიის ბანკი</option>
-            </select>
-          </label>
-          <Button onClick={save} disabled={busy || !dirty}>შენახვა</Button>
+            </NativeSelect>
+          </Field>
+          <Button onClick={save} loading={busy && dirty} disabled={busy || !dirty} className="sm:mt-5">შენახვა</Button>
         </div>
 
-        <div className="text-sm space-y-1">
-          {status.configured ? (
-            <p>
-              ბოლო წარმატებული: <b>{when(status.lastOkAt)}</b>
-              {status.lastError && <span className="text-red-600"> · ბოლო მცდელობა: {status.lastError}</span>}
-            </p>
-          ) : (
-            <p className="text-amber-700">ჯერ არ არის ჩართული: {status.missing}</p>
-          )}
-          {status.overlapMonths.length > 0 && (
-            <p className="text-red-600">
-              ამ თვეებში ხელით შეყვანილი მარკეტინგიც არის და ორჯერ ითვლება:{" "}
-              {status.overlapMonths.map((m) => monthName(Number(m.slice(0, 4)), Number(m.slice(5)))).join(", ")}
-            </p>
-          )}
-        </div>
+        {status.configured ? (
+          <p className="text-zinc-600">
+            ბოლო წარმატებული: <span className="text-zinc-900">{when(status.lastOkAt)}</span>
+          </p>
+        ) : (
+          <Banner tone="warning">ჯერ არ არის ჩართული: {status.missing}</Banner>
+        )}
+        {status.configured && status.lastError && <Banner tone="critical">ბოლო მცდელობა: {status.lastError}</Banner>}
+        {status.overlapMonths.length > 0 && (
+          <Banner tone="critical">
+            ამ თვეებში ხელით შეყვანილი მარკეტინგიც არის და ორჯერ ითვლება:{" "}
+            {status.overlapMonths.map((m) => monthName(Number(m.slice(0, 4)), Number(m.slice(5)))).join(", ")}
+          </Banner>
+        )}
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" onClick={() => sync(false)} disabled={busy || !status.configured}>
-            <RefreshCw className={`size-4 mr-1 ${busy ? "animate-spin" : ""}`} />
+            <RefreshCw className={busy ? "animate-spin" : undefined} />
             ახლავე განახლება
           </Button>
-          <span className="text-sm text-zinc-500">ან მთელი თვე თავიდან:</span>
-          <select
-            className="h-9 rounded border bg-background px-2 text-sm"
-            value={month}
-            onChange={(e) => setMonth(e.target.value)}
-          >
+          <span className="px-1 text-zinc-500">ან მთელი თვე თავიდან:</span>
+          <NativeSelect className="w-auto min-w-[150px]" aria-label="თვე" value={month} onChange={(e) => setMonth(e.target.value)}>
             {months.map((m) => (
               <option key={`${m.year}-${m.month}`} value={`${m.year}-${m.month}`}>{monthName(m.year, m.month)}</option>
             ))}
-          </select>
+          </NativeSelect>
           <Button variant="outline" onClick={() => sync(true)} disabled={busy || !status.configured}>ჩატვირთვა</Button>
-          {msg && <span className={`text-sm ${msg.ok ? "text-green-700" : "text-red-600"}`}>{msg.text}</span>}
         </div>
+      </CardContent>
 
-        {campaigns.length > 0 && (
-          <div>
-            <p className="text-sm font-medium mb-1">კამპანია → პროდუქტი</p>
-            <p className="text-xs text-zinc-500 mb-2">
+      {campaigns.length > 0 && (
+        <div className="border-t border-zinc-200">
+          <div className="px-4 pt-3 pb-2">
+            <SectionLabel>კამპანიის მიბმა პროდუქტზე</SectionLabel>
+            <p className="mt-0.5 text-caption text-zinc-500">
               მიბმის შემდეგ ფინანსების გვერდზე თითო პროდუქტს თავისი რეკლამის ხარჯი და მოგება ეჩვენება.
             </p>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="text-left text-xs text-zinc-500">
-                  <tr>
-                    <th className="p-2">კამპანია</th>
-                    <th className="p-2 text-right">30 დღე</th>
-                    <th className="p-2">პროდუქტი</th>
-                    <th className="p-2" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {campaigns.map((c) => <CampaignRow key={c.id} c={c} products={products} />)}
-                </tbody>
-              </table>
-            </div>
           </div>
-        )}
-      </CardContent>
+          <TableBox className="max-h-[480px] border-t border-zinc-200">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>კამპანია</TableHead>
+                  <TableHead numeric>30 დღე</TableHead>
+                  <TableHead>პროდუქტი</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {campaigns.map((c) => <CampaignRow key={c.id} c={c} products={products} />)}
+              </TableBody>
+            </Table>
+          </TableBox>
+        </div>
+      )}
     </Card>
   );
 }

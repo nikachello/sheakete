@@ -5,7 +5,7 @@ import { BankTransactionType, FounderLoanType, Payer, SettlementDirection } from
 export class BankReconciliationService {
   /**
    * Get current bank balance
-   * ✅ FIXED: Uses only BankTransaction records
+   * FIXED: Uses only BankTransaction records
    */
   async getCurrentBankBalance(): Promise<number> {
     const [inflows, outflows] = await Promise.all([
