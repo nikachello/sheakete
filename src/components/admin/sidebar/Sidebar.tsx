@@ -16,6 +16,7 @@ import {
   TrendingUp,
   Target,
   Container,
+  PhoneCall,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { logoutAdmin } from "@/actions/admin/auth-actions";
@@ -24,6 +25,7 @@ import { useState } from "react";
 // Daily work first, then money, then marketing and setup.
 const menuItems = [
   { label: "დღეს", icon: CalendarCheck, href: "/admin/today" },
+  { label: "ზარები", icon: PhoneCall, href: "/admin/calls" },
   { label: "ლიდები", icon: Users, href: "/admin/leads" },
   { label: "შეკვეთები", icon: ShoppingCart, href: "/admin/orders" },
   { label: "კურიერთან ანგარიში", icon: Banknote, href: "/admin/remittances" },

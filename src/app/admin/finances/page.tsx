@@ -59,7 +59,7 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
   await requireAdmin();
   const { month } = await searchParams;
   const r = await getFinanceReport(parseYearMonth(month));
-  const { current: c, position: pos, expected: exp, selected, comparison, comparable, projection } = r;
+  const { current: c, position: pos, expected: exp, selected, comparison, comparable, projection, acquisition: acq, cash } = r;
   // Before the first order there is nothing to compare with: show "—", not zeros.
   const p = comparable ? r.previous : blankPeriod(r.previous);
   const partial = selected.partial;
@@ -79,7 +79,16 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
               : <>{monthName(selected.year, selected.month)}{comparable && <>, შედარება: {monthName(comparison.year, comparison.month)}</>}</>}
           </p>
         </div>
-        <MonthPicker months={r.months} selected={selected} />
+        <div className="flex items-center gap-2">
+          <a
+            href={`/admin/finances/export?month=${monthKey(selected)}`}
+            className="inline-flex h-9 items-center rounded-md border bg-white px-3 text-sm hover:bg-zinc-50"
+            title="თვის ყველა ფულადი მოძრაობა ბუღალტრისთვის: ბანკი, დამფუძნებლის გადახდები, გაყიდვები"
+          >
+            ექსპორტი (CSV)
+          </a>
+          <MonthPicker months={r.months} selected={selected} />
+        </div>
       </div>
 
       {/* Headline */}
@@ -126,6 +135,27 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
           </>}
         />
       </div>
+
+      {/* Where leads cost money, and whether the next purchase is affordable */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Kpi title="რეკლამა 1 ლიდზე" value={acq.costPerLead == null ? "—" : money(acq.costPerLead)}
+          hint={`${acq.leads} ლიდი ამ პერიოდში`} />
+        <Kpi title="რეკლამა 1 დადასტურებულზე" value={acq.costPerConfirmed == null ? "—" : money(acq.costPerConfirmed)}
+          hint={`${acq.confirmed} დადასტურდა${acq.leads > 0 ? ` (${((acq.confirmed / acq.leads) * 100).toFixed(0)}%)` : ""}`} />
+        <Kpi title="თავისუფალი თანხა" value={money(cash.freeCash)}
+          hint={cash.runwayDays == null ? "ხარჯი ამ პერიოდში არ არის" : `ჰყოფნის ~${Math.floor(cash.runwayDays)} დღე რეკლამასა და ხარჯებს`} />
+        <Kpi title="შემდეგი შესყიდვა" value={cash.reorderCost == null ? "—" : money(cash.reorderCost)}
+          hint={
+            cash.verdict === "now" ? <span className="text-green-700">ახლავე შეგიძლიათ</span>
+            : cash.verdict === "after-couriers" ? <span className="text-amber-700">კურიერის ჩარიცხვის შემდეგ</span>
+            : cash.verdict === "short" ? <span className="text-red-600">აკლია {money(cash.shortfall)}</span>
+            : "შესყიდვა ჯერ არ ყოფილა"
+          } />
+      </div>
+      <p className="-mt-3 text-xs text-zinc-500">
+        თავისუფალი თანხა = ბანკი − მომწოდებლის ვალი − გადასახადი (დამფუძნებლის ვალი არ ითვლება). შემდეგი შესყიდვა = ბოლო შესყიდვის ჯამი.
+        „კურიერის ჩარიცხვის შემდეგ“ ითვლის მოსალოდნელ {money(exp.fromCouriers)}-ს.
+      </p>
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Profit statement */}

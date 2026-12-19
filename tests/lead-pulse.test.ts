@@ -35,3 +35,23 @@ test("cancel reasons are bucketed and counted", () => {
     { reason: OTHER_REASON, count: 1 },
   ]);
 });
+
+import { acquisitionCosts, cashPlan } from "../src/lib/cash-plan";
+
+test("cash plan: can the next purchase be paid, and when", () => {
+  const base = { owedToSuppliers: 0, taxOwed: null, expectedFromCouriers: 260, dailySpend: 7.26, reorderCost: 461 };
+  assert.equal(cashPlan({ ...base, bank: 500 }).verdict, "now");
+  assert.equal(cashPlan({ ...base, bank: 349 }).verdict, "after-couriers");
+  const short = cashPlan({ ...base, bank: 100 });
+  assert.equal(short.verdict, "short");
+  assert.equal(short.shortfall, 101);
+  assert.equal(Math.floor(cashPlan({ ...base, bank: 349 }).runwayDays!), 48);
+  assert.equal(cashPlan({ ...base, bank: 349, reorderCost: null }).verdict, null);
+  assert.equal(cashPlan({ ...base, bank: 349, dailySpend: 0 }).runwayDays, null);
+});
+
+test("ad cost per lead and per confirmed order", () => {
+  assert.deepEqual(acquisitionCosts(138, 34, 18), { costPerLead: 138 / 34, costPerConfirmed: 138 / 18 });
+  assert.deepEqual(acquisitionCosts(0, 34, 18), { costPerLead: null, costPerConfirmed: null });
+  assert.deepEqual(acquisitionCosts(138, 0, 0), { costPerLead: null, costPerConfirmed: null });
+});

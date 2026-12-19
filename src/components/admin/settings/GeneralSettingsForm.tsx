@@ -5,6 +5,7 @@ import type { Settings } from "@/lib/settings";
 import { saveSettings } from "@/actions/admin/settings-actions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 
@@ -33,6 +34,8 @@ export function GeneralSettingsForm({ settings, municipalities }: { settings: Se
   const [remitDays, setRemitDays] = useState(String(settings.remittanceAlertDays));
   const [quietHours, setQuietHours] = useState(String(settings.quietLeadsHours));
   const [restockDays, setRestockDays] = useState(String(settings.restockLeadDays));
+  const [retryMin, setRetryMin] = useState(String(settings.noAnswerRetryMinutes));
+  const [script, setScript] = useState(settings.callScript);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -53,6 +56,8 @@ export function GeneralSettingsForm({ settings, municipalities }: { settings: Se
       remittanceAlertDays: num(remitDays),
       quietLeadsHours: num(quietHours),
       restockLeadDays: num(restockDays),
+      noAnswerRetryMinutes: num(retryMin),
+      callScript: script,
     });
     setBusy(false);
     setStatus(res.success ? { ok: true, text: "შენახულია" } : { ok: false, text: res.error });
@@ -118,6 +123,18 @@ export function GeneralSettingsForm({ settings, municipalities }: { settings: Se
           <Field id="restockDays" label="ახალი შესყიდვა ჩამოდის (დღეში)" hint="მარაგი, რომელიც ამაზე ადრე ამოიწურება, მოინიშნება შესაკვეთად.">
             <Input id="restockDays" type="number" min={1} value={restockDays} onChange={(e) => setRestockDays(e.target.value)} />
           </Field>
+
+          <div className="sm:col-span-2 border-t pt-4">
+            <h3 className="text-sm font-semibold">ზარების ეკრანი</h3>
+          </div>
+          <Field id="retryMin" label="უპასუხო ლიდი რიგში ბრუნდება (წუთში)">
+            <Input id="retryMin" type="number" min={5} value={retryMin} onChange={(e) => setRetryMin(e.target.value)} />
+          </Field>
+          <div className="sm:col-span-2">
+            <Field id="script" label="ზარის ტექსტი" hint="{name}, {product}, {price} და {city} ავტომატურად ჩაისმება.">
+              <Textarea id="script" rows={4} maxLength={2000} value={script} onChange={(e) => setScript(e.target.value)} />
+            </Field>
+          </div>
 
           <div className="sm:col-span-2 flex items-center gap-3">
             <Button type="submit" disabled={busy}>{busy ? "..." : "შენახვა"}</Button>
