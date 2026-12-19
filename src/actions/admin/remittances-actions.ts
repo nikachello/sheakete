@@ -8,6 +8,7 @@ import {
   deleteSettlement,
   saveCourier,
   SettlementError,
+  updateSettlement,
 } from "@/services/couriers/settlement.service";
 
 type Result = { success: true } | { success: false; error: string };
@@ -24,6 +25,10 @@ const settlementSchema = z.object({
   notes: text(500),
   orderIds: z.array(z.string().uuid()).max(5000).default([]),
 });
+
+const settlementUpdateSchema = settlementSchema
+  .pick({ amount: true, date: true, feesDeducted: true, bankReference: true, notes: true, orderIds: true })
+  .extend({ id: z.string().uuid() });
 
 const courierSchema = z.object({
   id: z.string().uuid().optional(),
@@ -58,6 +63,11 @@ async function run(action: () => Promise<unknown>, fallback: string): Promise<Re
 /** Money that moved with a courier: their transfer to us, or our payment to them. */
 export async function recordSettlement(raw: unknown) {
   return run(() => createSettlement(settlementSchema.parse(raw)), "ჩანაწერი ვერ შეინახა");
+}
+
+/** Corrects a recorded transfer or payment, including which orders a transfer covers. */
+export async function editSettlement(raw: unknown) {
+  return run(() => updateSettlement(settlementUpdateSchema.parse(raw)), "ჩანაწერი ვერ შეინახა");
 }
 
 export async function removeSettlement(id: string) {
