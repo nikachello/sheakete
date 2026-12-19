@@ -55,7 +55,7 @@ export default async function TrackingPage({ searchParams }: {
   return (
     <main className="mx-auto max-w-5xl space-y-6 pb-10 text-zinc-900">
       <header className="space-y-2">
-        <h1 className="text-2xl font-bold">Meta tracking diagnostics</h1>
+        <h1 className="text-3xl font-bold">Meta-ს თრექინგი</h1>
         <p className="text-sm text-zinc-600">Read-only delivery information from this deployment. All times are UTC. Tokens, customer details and matching identifiers are hidden.</p>
       </header>
       <section className="rounded-xl border bg-white p-4">

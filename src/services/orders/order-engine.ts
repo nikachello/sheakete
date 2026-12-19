@@ -174,7 +174,7 @@ function describeChange(before: Order, after: Order, change: StageChange): { sum
     case "CALLBACK":
       return { summary: change.note, data: { followUpAt: change.followUpAt.toISOString() } };
     case "CANCELLED":
-      return { summary: change.reason && `მიზეზი: ${change.reason}`, data: {} };
+      return { summary: change.reason && `მიზეზი: ${change.reason}`, data: change.reason ? { reason: change.reason } : {} };
     case "CONFIRMED": {
       const changes = diffFields(before, after);
       return { data: Object.keys(changes).length ? { changes } : {} };
@@ -360,10 +360,12 @@ export async function syncOrderStock(tx: Tx, order: Order) {
         throw new StageError(`არასაკმარისი მარაგი (${title}). ხელმისაწვდომია: ${available}, საჭიროა: ${reservedDelta}`);
       }
     } else if (reservedDelta < 0) {
-      await tx.stock.update({
-        where: { productId },
-        data: { quantityReserved: { decrement: -reservedDelta } },
-      });
+      // Never below zero: an order confirmed before its product was tracked
+      // holds no reservation, so releasing it must not push the count negative.
+      await tx.$executeRaw`
+        UPDATE "Stock"
+        SET "quantityReserved" = GREATEST(0, "quantityReserved" - ${-reservedDelta}), "updatedAt" = NOW()
+        WHERE "productId" = ${productId}`;
     }
     if (reservedDelta) {
       await tx.stockMovement.create({

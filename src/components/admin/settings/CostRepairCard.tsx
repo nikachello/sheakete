@@ -6,8 +6,9 @@ import type { CostRepairPlan } from "@/services/orders/cost-fill";
 import { STAGE_LABELS } from "@/lib/orders/stages";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatMoney } from "@/lib/money";
 
-const money = (n: number) => `${n.toFixed(2)} ₾`;
+const money = formatMoney;
 
 /** One-off: fill the unit cost of orders that were saved with 0. */
 export function CostRepairCard() {

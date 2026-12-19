@@ -23,7 +23,7 @@ export default async function OrdersPage() {
 
   return (
     <div className="space-y-6 p-6">
-      <h1 className="text-2xl font-bold">Orders</h1>
+      <h1 className="text-3xl font-bold">შეკვეთები</h1>
 
       {/* SERVER CARDS */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">

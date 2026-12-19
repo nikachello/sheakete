@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { StockAlert } from "@/types/stock.types";
 
 interface StockAlertsProps {
@@ -45,25 +46,28 @@ export function StockAlerts({ alerts }: StockAlertsProps) {
                 <div>
                   {alert.daysUntilStockout < 1 ? (
                     <span className="text-red-600 font-bold">⚠️ დღეს</span>
-                  ) : (
+                  ) : Number.isFinite(alert.daysUntilStockout) ? (
                     <span>
                       დღე ამოწურვამდე:{" "}
-                      <strong>{alert.daysUntilStockout.toFixed(1)} დღე</strong>
+                      <strong>~{Math.floor(alert.daysUntilStockout)} დღე</strong>
+                      <span className="text-gray-600"> · ახალი შესყიდვა ჩამოდის ~{alert.restockLeadDays} დღეში</span>
                     </span>
+                  ) : (
+                    <span className="text-gray-600">ბოლო 30 დღეში არ გაყიდულა</span>
                   )}
                 </div>
               </div>
             </div>
             <div>
               {alert.severity === "CRITICAL" && (
-                <button className="px-3 py-1 bg-red-600 text-white text-sm rounded hover:bg-red-700">
-                  სასწრაფოდ ყიდვა
-                </button>
+                <Link href="/admin/purchases" className="px-3 py-1 bg-red-600 text-white text-sm rounded hover:bg-red-700">
+                  სასწრაფოდ შეკვეთა
+                </Link>
               )}
               {alert.severity === "WARNING" && (
-                <button className="px-3 py-1 bg-orange-600 text-white text-sm rounded hover:bg-orange-700">
-                  ყიდვა
-                </button>
+                <Link href="/admin/purchases" className="px-3 py-1 bg-orange-600 text-white text-sm rounded hover:bg-orange-700">
+                  შეკვეთა
+                </Link>
               )}
             </div>
           </div>

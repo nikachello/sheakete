@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { Stock, StockMovement } from "@prisma-client";
+import { availableUnits } from "@/lib/stock";
 
 export class StockRepository {
   async findByProductId(productId: string): Promise<Stock | null> {
@@ -11,7 +12,7 @@ export class StockRepository {
   async getAvailableQuantity(productId: string): Promise<number> {
     const stock = await this.findByProductId(productId);
     if (!stock) return 0;
-    return (stock.quantityOnHand || 0) - (stock.quantityReserved || 0);
+    return availableUnits(stock);
   }
 
   async findLowStock(threshold: number = 10): Promise<Stock[]> {

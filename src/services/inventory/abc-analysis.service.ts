@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { subMonths } from "date-fns";
 import { OrderStatus } from "@prisma-client";
 import { orderGrossRevenue } from "@/lib/order-financials";
+import { abcCategory } from "@/lib/stock";
 
 export interface ABCClassification {
   productId: string;
@@ -79,20 +80,14 @@ export class ABCAnalysisService {
     const totalRevenue = productArray.reduce((sum, p) => sum + p.revenue, 0);
     let cumulativeRevenue = 0;
     const classifications: ABCClassification[] = productArray.map((product) => {
+      const cumulativeBefore =
+        totalRevenue > 0 ? (cumulativeRevenue / totalRevenue) * 100 : 0;
       cumulativeRevenue += product.revenue;
       const revenuePercentage =
         totalRevenue > 0 ? (product.revenue / totalRevenue) * 100 : 0;
       const cumulativePercentage =
         totalRevenue > 0 ? (cumulativeRevenue / totalRevenue) * 100 : 0;
-
-      let category: "A" | "B" | "C";
-      if (cumulativePercentage <= 80) {
-        category = "A";
-      } else if (cumulativePercentage <= 95) {
-        category = "B";
-      } else {
-        category = "C";
-      }
+      const category = abcCategory(cumulativeBefore);
 
       return {
         productId: product.productId,

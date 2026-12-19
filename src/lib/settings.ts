@@ -36,6 +36,10 @@ export const settingsSchema = z.object({
   transitAlertDays: z.number().int().min(1).max(60).default(5),
   /** Today screen: delivered money not remitted by the courier after this is overdue. */
   remittanceAlertDays: z.number().int().min(1).max(60).default(7),
+  /** Today screen: warn when no new lead has come in for this many hours. */
+  quietLeadsHours: z.number().int().min(1).max(24 * 14).default(24),
+  /** Stock: days a new purchase takes to arrive; stock running out sooner is flagged. */
+  restockLeadDays: z.number().int().min(1).max(180).default(14),
 
   /** Where parcels are sent from: decides "same city" / "local village" zones. */
   originMunicipality: z.string().trim().min(1).max(80).default("თბილისი"),

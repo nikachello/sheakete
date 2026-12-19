@@ -21,8 +21,9 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { COST_LABELS, MODE_LABELS, PurchaseFormDialog, type ProductOption } from "./PurchaseFormDialog";
+import { formatMoney } from "@/lib/money";
 
-const money = (n: number) => `${n.toFixed(2)} ₾`;
+const money = formatMoney;
 const date = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("ka-GE") : "—");
 
 const STATUS: Record<string, { label: string; cls: string }> = {
