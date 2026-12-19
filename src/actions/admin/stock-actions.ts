@@ -80,3 +80,20 @@ export async function addStockAction(rawData: {
     };
   }
 }
+
+/**
+ * Reset every product's reserved count to what its confirmed orders hold.
+ * Run by hand from the stock page when the count looks wrong.
+ */
+export async function recountReservationsAction() {
+  try {
+    await requireAdmin();
+    const changed = await stockManager.recountReservations();
+    revalidatePath("/admin/stocks");
+    revalidatePath("/admin/today");
+    return { success: true as const, data: changed };
+  } catch (error) {
+    console.error("Failed to recount reservations:", error);
+    return { success: false as const, error: "რეზერვის გადათვლა ვერ მოხერხდა" };
+  }
+}

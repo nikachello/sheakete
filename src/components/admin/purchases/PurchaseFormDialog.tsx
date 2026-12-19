@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
+import { formatMoney } from "@/lib/money";
 
 export type ProductOption = { id: string; title: string };
 type Mode = "AIR" | "LAND" | "SEA";
@@ -26,7 +27,7 @@ export const COST_LABELS: Record<CostKind, string> = {
 
 const num = (s: string) => Number(s.trim().replace(",", ".")) || 0;
 const day = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString().slice(0, 10) : "");
-const money = (n: number) => `${n.toFixed(2)} ₾`;
+const money = formatMoney;
 const select = "h-9 w-full rounded-md border bg-transparent px-2 text-sm";
 
 type Line = { productId: string; quantity: string; unitPrice: string };

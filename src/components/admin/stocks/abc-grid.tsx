@@ -1,6 +1,7 @@
 "use client";
 
 import { ABCClassification } from "@/services/inventory/abc-analysis.service";
+import { formatMoney } from "@/lib/money";
 
 interface ABCGridProps {
   data: ABCClassification[];
@@ -82,12 +83,12 @@ export function ABCGrid({ data }: ABCGridProps) {
                 <div>
                   <div className="font-medium">{item.productTitle}</div>
                   <div className="text-sm text-gray-600">
-                    {item.unitsSold} ნივთ იყიდება @ საშუალოდ ₾
-                    {item.averagePrice.toFixed(2)}
+                    {item.unitsSold} ნივთ იყიდება @ საშუალოდ{" "}
+                    {formatMoney(item.averagePrice)}
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="font-bold">₾{item.revenue.toFixed(2)}</div>
+                  <div className="font-bold">{formatMoney(item.revenue)}</div>
                   <div className="text-sm text-gray-600">
                     {item.revenuePercentage.toFixed(1)}%
                   </div>
@@ -115,7 +116,7 @@ export function ABCGrid({ data }: ABCGridProps) {
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="font-bold">₾{item.revenue.toFixed(2)}</div>
+                  <div className="font-bold">{formatMoney(item.revenue)}</div>
                 </div>
               </div>
             ))}
@@ -140,7 +141,7 @@ export function ABCGrid({ data }: ABCGridProps) {
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="font-bold">₾{item.revenue.toFixed(2)}</div>
+                  <div className="font-bold">{formatMoney(item.revenue)}</div>
                 </div>
               </div>
             ))}

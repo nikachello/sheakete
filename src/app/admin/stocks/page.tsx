@@ -7,7 +7,9 @@ import { ABCGrid } from "@/components/admin/stocks/abc-grid";
 import { AddStockDialog } from "@/components/admin/stocks/AddStockDialog";
 import { StockAlerts } from "@/components/admin/stocks/stock-alerts";
 import { StockList } from "@/components/admin/stocks/stock-list";
+import { RecountReservationsButton } from "@/components/admin/stocks/RecountReservationsButton";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { formatMoney } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +39,8 @@ export default async function StocksPage() {
   const lowStockCount = stocks.data.filter(
     (s) => (s.quantityOnHand || 0) <= 10
   ).length;
+  const severity = Object.fromEntries(alerts.data.map((a) => [a.productId, a.severity]));
+  const reservedLooksWrong = stocks.data.some((s) => s.quantityReserved < 0);
   const outOfStockCount = stocks.data.filter(
     (s) => (s.quantityOnHand || 0) === 0
   ).length;
@@ -71,7 +75,7 @@ export default async function StocksPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">₾{totalValue.toFixed(2)}</div>
+            <div className="text-2xl font-bold">{formatMoney(totalValue)}</div>
             <div className="text-sm text-gray-600">ფასი</div>
           </CardContent>
         </Card>
@@ -103,6 +107,16 @@ export default async function StocksPage() {
         </Card>
       </div>
 
+      {reservedLooksWrong && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 space-y-2">
+          <p className="text-sm text-red-700">
+            დარეზერვებული რაოდენობა უარყოფითია, ამიტომ ხელმისაწვდომი მარაგი არასწორად ჩანდა. გადათვლა რეზერვს
+            დადასტურებული შეკვეთებიდან თავიდან დაითვლის.
+          </p>
+          <RecountReservationsButton />
+        </div>
+      )}
+
       {/* Stock Alerts */}
       {alerts.success && alerts.data.length > 0 && (
         <Card>
@@ -133,7 +147,7 @@ export default async function StocksPage() {
           <CardTitle>ყველა პროდუქტი</CardTitle>
         </CardHeader>
         <CardContent>
-          <StockList stocks={stocks.data} />
+          <StockList stocks={stocks.data} severity={severity} />
         </CardContent>
       </Card>
     </div>

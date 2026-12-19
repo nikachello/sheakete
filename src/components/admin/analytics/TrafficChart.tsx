@@ -12,8 +12,8 @@ export function TrafficChart({ data }: { data: DailyTraffic[] }) {
           <XAxis dataKey="date" tickFormatter={(date: string) => date.slice(5)} fontSize={11} />
           <YAxis allowDecimals={false} fontSize={11} />
           <Tooltip /><Legend />
-          <Area type="monotone" dataKey="sessions" name="Sessions" stroke="#94a3b8" fill="#e2e8f0" />
-          <Area type="monotone" dataKey="visitors" name="Unique visitors" stroke="#2563eb" fill="#dbeafe" />
+          <Area type="monotone" dataKey="sessions" name="სესია" stroke="#94a3b8" fill="#e2e8f0" />
+          <Area type="monotone" dataKey="visitors" name="უნიკალური ვიზიტორი" stroke="#2563eb" fill="#dbeafe" />
         </AreaChart>
       </ResponsiveContainer>
     </div>

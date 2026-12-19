@@ -1,12 +1,22 @@
 "use client";
 
 import { Stock } from "@prisma-client";
+import { formatMoney } from "@/lib/money";
+import { availableUnits, type StockSeverity } from "@/lib/stock";
 
 interface StockListProps {
   stocks: Stock[];
+  /** Severity per product from the stock alerts; missing = enough stock. */
+  severity: Record<string, StockSeverity>;
 }
 
-export function StockList({ stocks }: StockListProps) {
+const STATUS: Record<StockSeverity, { icon: string; text: string }> = {
+  CRITICAL: { icon: "🔴", text: "შეუკვეთეთ ახლავე" },
+  WARNING: { icon: "🟡", text: "მალე შესაკვეთია" },
+  INFO: { icon: "🟢", text: "საკმარისია" },
+};
+
+export function StockList({ stocks, severity }: StockListProps) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full">
@@ -23,21 +33,10 @@ export function StockList({ stocks }: StockListProps) {
         </thead>
         <tbody>
           {stocks.map((stock) => {
-            const available =
-              (stock.quantityOnHand || 0) - (stock.quantityReserved || 0);
+            const available = availableUnits(stock);
             const value =
               (stock.quantityOnHand || 0) * (stock.averageCost || 0);
-
-            let status = "🟢";
-            let statusText = "კარგია";
-
-            if (available <= 0) {
-              status = "🔴";
-              statusText = "გაყიდულია";
-            } else if (available <= 5) {
-              status = "🟡";
-              statusText = "ცოტაა";
-            }
+            const { icon: status, text: statusText } = STATUS[severity[stock.productId] ?? "INFO"];
 
             return (
               <tr key={stock.id} className="border-b hover:bg-gray-50">
@@ -47,15 +46,22 @@ export function StockList({ stocks }: StockListProps) {
                 </td>
                 <td className="text-right p-2">{stock.quantityOnHand || 0}</td>
                 <td className="text-right p-2 text-gray-600">
-                  {stock.quantityReserved || 0}
+                  {stock.quantityReserved < 0 ? (
+                    <span className="text-red-600" title="შეცდომაა: გადათვალეთ რეზერვი">
+                      {stock.quantityReserved} ⚠
+                    </span>
+                  ) : (
+                    stock.quantityReserved || 0
+                  )}
                 </td>
                 <td className="text-right p-2 font-bold">{available}</td>
                 <td className="text-right p-2">
-                  ₾{(stock.averageCost || 0).toFixed(2)}
+                  {formatMoney((stock.averageCost || 0))}
                 </td>
-                <td className="text-right p-2">₾{value.toFixed(2)}</td>
+                <td className="text-right p-2">{formatMoney(value)}</td>
                 <td className="text-center p-2">
                   <span title={statusText}>{status}</span>
+                  <span className="block text-xs text-gray-500">{statusText}</span>
                 </td>
               </tr>
             );

@@ -2,6 +2,7 @@ import { ExpenseRepository } from "@/repositories/expense.repository";
 import { monthRangeInZone } from "@/lib/time";
 import { getSettings } from "@/services/settings/settings.service";
 import { ExpenseType } from "@prisma-client";
+import { monthName } from "@/lib/months";
 
 export interface ExpenseBreakdown {
   category: ExpenseType;
@@ -72,7 +73,6 @@ export class ExpenseAnalyticsService {
     for (let i = months - 1; i >= 0; i--) {
       // Calendar months in the shop's time zone.
       const { year, month } = monthRangeInZone(now, timeZone, -i);
-      const monthDate = new Date(Date.UTC(year, month - 1, 15));
       const expenses = await this.expenseRepo.findByMonth(month, year);
 
       const total = expenses.reduce((sum, e) => sum + e.amount, 0);
@@ -82,10 +82,7 @@ export class ExpenseAnalyticsService {
       const operating = total - marketing;
 
       trends.push({
-        month: monthDate.toLocaleDateString("en-US", {
-          month: "short",
-          year: "numeric",
-        }),
+        month: monthName(year, month),
         total,
         marketing,
         operating,

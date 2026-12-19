@@ -1,5 +1,5 @@
 export type AnalyticsRange = "today" | "7" | "30";
-export const rangeLabels: Record<AnalyticsRange, string> = { today: "Today", "7": "Last 7 days", "30": "Last 30 days" };
+export const rangeLabels: Record<AnalyticsRange, string> = { today: "დღეს", "7": "ბოლო 7 დღე", "30": "ბოლო 30 დღე" };
 
 export function tbilisiDate(date: Date) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tbilisi", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
