@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
 import Link from "next/link";
+import { Page, EmptyState } from "@/components/admin/ui/page";
+import { Field } from "@/components/admin/ui/field";
+import { Banner } from "@/components/ui/alert";
+import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBox, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
@@ -14,10 +22,14 @@ function databaseReference() {
     return createHash("sha256")
       .update(`${url.hostname.replace("-pooler", "")}${url.pathname}/${url.searchParams.get("schema") || "public"}`)
       .digest("hex").slice(0, 12);
-  } catch { return "Not configured"; }
+  } catch { return "არ არის მითითებული"; }
 }
 
-const time = (value: Date | null) => value ? value.toISOString() : "—";
+const time = (value: Date | null) => value ? value.toISOString().replace("T", " ").slice(0, 19) : "—";
+
+const STATUS_TONE: Record<string, BadgeTone> = {
+  SENT: "success", PENDING: "info", FAILED: "critical", SUPPRESSED: "neutral", EXPIRED: "warning",
+};
 
 export default async function TrackingPage({ searchParams }: {
   searchParams: Promise<{ orderId?: string }>;
@@ -41,60 +53,131 @@ export default async function TrackingPage({ searchParams }: {
   ]);
   const attribution = order ? attributionSchema.safeParse(order.attribution) : null;
   const purchase = events.find((event) => event.eventName === "Purchase");
-  const config = [
-    ["Pixel / Dataset ID", process.env.NEXT_PUBLIC_META_PIXEL_ID || "Missing"],
-    ["Pixel enabled", process.env.NEXT_PUBLIC_META_ENABLED === "true" ? "Yes" : "No"],
-    ["CAPI enabled", process.env.META_CAPI_ENABLED === "true" ? "Yes" : "No"],
-    ["Access token configured", process.env.META_CAPI_ACCESS_TOKEN ? "Yes (value hidden)" : "No"],
-    ["Graph API version", process.env.META_GRAPH_API_VERSION || "Missing"],
-    ["Server test event code", process.env.META_TEST_EVENT_CODE || "Not set — production events"],
-    ["Sender ready", capiConfig() ? "Yes" : "No — configuration is incomplete or disabled"],
-    ["Scheduler secret configured", process.env.CRON_SECRET ? "Yes (value hidden)" : "No"],
-    ["Database reference", databaseReference()],
+  const yes = (on: boolean, note = "") => (on ? `კი${note}` : "არა");
+  const config: [string, string][] = [
+    ["Pixel / Dataset ID", process.env.NEXT_PUBLIC_META_PIXEL_ID || "აკლია"],
+    ["Pixel ჩართულია", yes(process.env.NEXT_PUBLIC_META_ENABLED === "true")],
+    ["CAPI ჩართულია", yes(process.env.META_CAPI_ENABLED === "true")],
+    ["Access token", yes(!!process.env.META_CAPI_ACCESS_TOKEN, " (მნიშვნელობა დამალულია)")],
+    ["Graph API ვერსია", process.env.META_GRAPH_API_VERSION || "აკლია"],
+    ["სერვერის test event code", process.env.META_TEST_EVENT_CODE || "არ არის, მოვლენები production-შია"],
+    ["გამგზავნი მზადაა", capiConfig() ? "კი" : "არა, კონფიგურაცია არასრულია ან გამორთულია"],
+    ["Scheduler secret", yes(!!process.env.CRON_SECRET, " (მნიშვნელობა დამალულია)")],
+    ["ბაზის იდენტიფიკატორი", databaseReference()],
   ];
   return (
-    <main className="mx-auto max-w-5xl space-y-6 pb-10 text-zinc-900">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-bold">Meta-ს თრექინგი</h1>
-        <p className="text-sm text-zinc-600">Read-only delivery information from this deployment. All times are UTC. Tokens, customer details and matching identifiers are hidden.</p>
-      </header>
-      <section className="rounded-xl border bg-white p-4">
-        <h2 className="mb-3 font-bold">Deployed configuration</h2>
-        <dl className="grid gap-3 text-sm sm:grid-cols-2">
-          {config.map(([label, value]) => <div key={label}><dt className="text-zinc-500">{label}</dt><dd className="break-all font-medium">{value}</dd></div>)}
-        </dl>
-      </section>
-      <form action="/admin/tracking" method="get" className="space-y-2 rounded-xl border bg-white p-4">
-        <label htmlFor="orderId" className="block text-sm font-bold">Order ID</label>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <input id="orderId" name="orderId" defaultValue={requestedId || ""} placeholder="Paste the order UUID" className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm" />
-          <button type="submit" className="rounded-lg bg-zinc-900 px-4 py-2 text-sm text-white">Check order</button>
-          <Link href="/admin/tracking" className="rounded-lg border px-4 py-2 text-center text-sm">Show recent events</Link>
-        </div>
-        {requestedId && !id.success && <p role="alert" className="text-sm text-red-700">Enter a valid order UUID.</p>}
-      </form>
-      {id.success && <section className="space-y-2 rounded-xl border bg-white p-4 text-sm">
-        <h2 className="font-bold">Order tracking state</h2>
-        {!order ? <p>This order does not exist in this deployment&apos;s database.</p> : <>
-          <p>{order.type} / {order.status}</p>
-          <p>Tracking attribution: {attribution?.success ? `Valid (${attribution.data.trackingMode})` : "Missing or invalid — this order cannot generate a conversion"}</p>
-          {purchase ? <p>Purchase: <strong>{purchase.status}</strong>. {purchase.status === "SENT" ? "Meta accepted the event. Check the dataset and test/production view shown above." : "See the delivery status and error below."}</p>
-            : <p>No Purchase event is recorded for this order.{order.type === "LEAD" ? " It has not been converted to an order." : " It was not queued during confirmation; this is different from a Meta delivery failure."}</p>}
-        </>}
-      </section>}
-      <section className="overflow-x-auto rounded-xl border bg-white p-4">
-        <h2 className="mb-3 font-bold">{id.success ? "Order events" : "Latest events"}</h2>
-        {events.length === 0 ? <p className="text-sm text-zinc-500">No events recorded.</p> : <table className="w-full min-w-[800px] text-left text-xs">
-          <thead><tr className="border-b">{["Order", "Event", "Status", "Attempts", "Occurred (UTC)", "Sent (UTC)", "Next retry (UTC)", "Last error"].map((label) => <th key={label} className="p-2">{label}</th>)}</tr></thead>
-          <tbody>{events.map((event) => <tr key={event.id} className="border-b align-top">
-            <td className="p-2"><Link className="underline" href={`/admin/tracking?orderId=${event.orderId}`}>{event.orderId.slice(0, 8)}…</Link></td>
-            <td className="p-2">{event.eventName}</td><td className="p-2 font-bold">{event.status}</td><td className="p-2">{event.attempts}</td>
-            <td className="p-2">{time(event.occurredAt)}</td><td className="p-2">{time(event.sentAt)}</td>
-            <td className="p-2">{event.status === "PENDING" ? time(event.nextAttemptAt) : "—"}</td><td className="p-2">{event.lastError || "—"}</td>
-          </tr>)}</tbody>
-        </table>}
-      </section>
-      <p className="text-sm text-zinc-600">SENT means Meta accepted delivery; it does not guarantee ad attribution. Test Events requires the matching server test code. PENDING is waiting for processing/retry. FAILED needs the error investigated. SUPPRESSED was stopped after an opt-out or missing attribution. EXPIRED exceeded the delivery age limit. This page never resends events.</p>
-    </main>
+    <Page
+      title="Meta-ს თრექინგი"
+      subtitle="ამ დეპლოიმენტის მიწოდების ინფორმაცია, მხოლოდ სანახავად. დრო UTC-ით. ტოკენები და მომხმარებლის მონაცემები დამალულია."
+    >
+      <Card>
+        <CardHeader><CardTitle>კონფიგურაცია</CardTitle></CardHeader>
+        <CardContent>
+          <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+            {config.map(([label, value]) => (
+              <div key={label} className="min-w-0">
+                <dt className="text-caption text-zinc-500">{label}</dt>
+                <dd className="break-all">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="pt-4">
+          <form action="/admin/tracking" method="get">
+            <Field label="შეკვეთის ID" htmlFor="orderId" error={requestedId && !id.success ? "შეიყვანეთ სწორი UUID." : undefined}>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input id="orderId" name="orderId" defaultValue={requestedId || ""} placeholder="ჩასვით შეკვეთის UUID" className="min-w-0 flex-1 font-mono" />
+                <Button type="submit">შემოწმება</Button>
+                <Button variant="outline" asChild><Link href="/admin/tracking">ბოლო მოვლენები</Link></Button>
+              </div>
+            </Field>
+          </form>
+        </CardContent>
+      </Card>
+
+      {id.success && (
+        !order ? (
+          <Banner tone="warning">ეს შეკვეთა ამ დეპლოიმენტის ბაზაში არ არსებობს.</Banner>
+        ) : (
+          <Card>
+            <CardHeader><CardTitle>შეკვეთის თრექინგი</CardTitle></CardHeader>
+            <CardContent>
+              <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-3">
+                <div><dt className="text-caption text-zinc-500">ტიპი / სტატუსი</dt><dd>{order.type} / {order.status}</dd></div>
+                <div>
+                  <dt className="text-caption text-zinc-500">Attribution</dt>
+                  <dd>{attribution?.success
+                    ? <Badge tone="success">სწორია ({attribution.data.trackingMode})</Badge>
+                    : <Badge tone="critical">აკლია ან არასწორია</Badge>}</dd>
+                </div>
+                <div>
+                  <dt className="text-caption text-zinc-500">Purchase</dt>
+                  <dd>{purchase ? <Badge tone={STATUS_TONE[purchase.status] ?? "neutral"}>{purchase.status}</Badge> : "არ არის ჩაწერილი"}</dd>
+                </div>
+              </dl>
+              <p className="mt-3 text-caption text-zinc-500">
+                {!attribution?.success && "Attribution-ის გარეშე ეს შეკვეთა კონვერსიას ვერ შექმნის. "}
+                {purchase
+                  ? purchase.status === "SENT"
+                    ? "Meta-მ მოვლენა მიიღო. შეამოწმეთ dataset და test/production ხედი ზემოთ."
+                    : "მიწოდების სტატუსი და შეცდომა იხილეთ ქვემოთ."
+                  : order.type === "LEAD"
+                    ? "ლიდი ჯერ შეკვეთად არ ქცეულა."
+                    : "დადასტურებისას რიგში არ ჩადგა. ეს Meta-ს მიწოდების შეცდომისგან განსხვავდება."}
+              </p>
+            </CardContent>
+          </Card>
+        )
+      )}
+
+      <Card>
+        <CardHeader><CardTitle>{id.success ? "შეკვეთის მოვლენები" : "ბოლო მოვლენები"}</CardTitle></CardHeader>
+        {events.length === 0 ? (
+          <CardContent><EmptyState>მოვლენები არ არის.</EmptyState></CardContent>
+        ) : (
+          <TableBox className="max-h-[calc(100dvh-8rem)] border-t border-zinc-200">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead stickyLeft>შეკვეთა</TableHead>
+                  <TableHead>მოვლენა</TableHead>
+                  <TableHead>სტატუსი</TableHead>
+                  <TableHead numeric>ცდა</TableHead>
+                  <TableHead>მოხდა</TableHead>
+                  <TableHead>გაიგზავნა</TableHead>
+                  <TableHead>შემდეგი ცდა</TableHead>
+                  <TableHead>ბოლო შეცდომა</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {events.map((event) => (
+                  <TableRow key={event.id}>
+                    <TableCell stickyLeft className="font-mono">
+                      <Link className="underline underline-offset-2" href={`/admin/tracking?orderId=${event.orderId}`}>{event.orderId.slice(0, 8)}</Link>
+                    </TableCell>
+                    <TableCell>{event.eventName}</TableCell>
+                    <TableCell><Badge tone={STATUS_TONE[event.status] ?? "neutral"}>{event.status}</Badge></TableCell>
+                    <TableCell numeric>{event.attempts}</TableCell>
+                    <TableCell>{time(event.occurredAt)}</TableCell>
+                    <TableCell>{time(event.sentAt)}</TableCell>
+                    <TableCell>{event.status === "PENDING" ? time(event.nextAttemptAt) : "—"}</TableCell>
+                    <TableCell className="max-w-[360px] truncate" title={event.lastError || undefined}>{event.lastError || "—"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableBox>
+        )}
+      </Card>
+
+      <p className="text-caption text-zinc-500">
+        SENT: Meta-მ მიწოდება მიიღო, თუმცა რეკლამაზე მიბმას არ იძლევა გარანტიას. Test Events-ს სჭირდება შესაბამისი სერვერის test code.
+        PENDING: ელოდება დამუშავებას ან ხელახალ ცდას. FAILED: შეცდომა შესამოწმებელია. SUPPRESSED: შეჩერდა უარის ან attribution-ის
+        არქონის გამო. EXPIRED: მიწოდების ვადა გავიდა. ეს გვერდი მოვლენებს ხელახლა არ აგზავნის.
+      </p>
+    </Page>
   );
 }
