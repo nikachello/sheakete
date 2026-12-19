@@ -108,8 +108,9 @@ export function ProductProfitTable({ products, period }: { products: ProductOrde
           <TableHeader>
             <TableRow>
               <TableHead stickyLeft>პროდუქტი</TableHead>
-              <TableHead numeric>მიტანილი</TableHead>
-              <TableHead numeric>ფასი</TableHead>
+              <TableHead numeric>მიტანილი შეკვეთა</TableHead>
+              <TableHead numeric>გაყიდული ერთ.</TableHead>
+              <TableHead numeric>საშ. შეკვეთა</TableHead>
               <TableHead numeric>თვითღირ.</TableHead>
               <TableHead numeric>კურიერი</TableHead>
               <TableHead numeric>უარების წილი</TableHead>
@@ -123,6 +124,10 @@ export function ProductProfitTable({ products, period }: { products: ProductOrde
               <TableRow key={keyOf(p)}>
                 <TableCell stickyLeft className="max-w-[260px] truncate">{p.title}</TableCell>
                 <TableCell numeric>{p.orders}</TableCell>
+                <TableCell numeric>
+                  {p.units}
+                  {p.units !== p.orders && <span className="block text-caption text-zinc-500">{(p.units / p.orders).toFixed(1)} / შეკვ.</span>}
+                </TableCell>
                 <TableCell numeric>{money(p.price)}</TableCell>
                 <TableCell numeric className="text-zinc-600">{cost(p.productCost)}</TableCell>
                 <TableCell numeric className="text-zinc-600">{cost(p.delivery)}</TableCell>

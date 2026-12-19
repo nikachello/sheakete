@@ -58,7 +58,7 @@ export function leadMessage(lead: LeadNotice, buyer: BuyerNotice | null, site?: 
 export interface DailySummary {
   /** "20.12.2026" */
   date: string;
-  yesterday: { leads: number; confirmed: number; delivered: number; refused: number; revenue: number };
+  yesterday: { leads: number; confirmed: number; delivered: number; units: number; refused: number; revenue: number };
   toCall: number;
   callbacksDue: number;
   toShip: number;
@@ -85,7 +85,7 @@ export function dailySummaryMessage(s: DailySummary, site?: string): string {
     "",
     "გუშინ",
     `ლიდი: ${y.leads} · დადასტურდა: ${y.confirmed}`,
-    `მიტანილი: ${y.delivered} · უარი: ${y.refused}`,
+    `მიტანილი: ${y.delivered} შეკვეთა, ${y.units} ერთეული · უარი: ${y.refused}`,
     `შემოსავალი: ${formatMoney(y.revenue)}`,
     "",
     "დღეს",

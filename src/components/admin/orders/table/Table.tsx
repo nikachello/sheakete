@@ -58,6 +58,7 @@ import { PAYMENT_LABELS } from "@/lib/orders/payment-labels";
 import { STAGE_LABELS } from "@/lib/orders/stages";
 import { PRESET_LABELS, RANGE_PRESETS, presetDays, type RangePreset } from "@/lib/periods";
 import { dayInZone } from "@/lib/ad-spend";
+import { unitTotals } from "@/lib/units";
 
 const CUSTOM = "custom";
 type PeriodChoice = "" | RangePreset | typeof CUSTOM;
@@ -191,15 +192,16 @@ export function OrdersTableComplete({ orders, today, timeZone }: {
   const filteredRows = table.getFilteredRowModel().rows;
   const stats = useMemo(() => {
     const filtered = filteredRows.map((r) => r.original);
+    const sold = unitTotals(filtered);
     return {
+      units: sold.units,
+      delivered: sold.delivered,
+      unitsPerOrder: sold.perOrder,
       totalOrders: filtered.length,
       totalRevenue: filtered.reduce((sum, o) => sum + (o.revenue || 0), 0),
       totalProfit: filtered.reduce((sum, o) => sum + (o.profit || 0), 0),
-      averageOrderValue:
-        filtered.length > 0
-          ? filtered.reduce((sum, o) => sum + (o.revenue || 0), 0) /
-            filtered.length
-          : 0,
+      // Per delivered order: revenue only comes from those.
+      averageOrderValue: sold.delivered > 0 ? filtered.reduce((sum, o) => sum + (o.revenue || 0), 0) / sold.delivered : 0,
     };
   }, [filteredRows]);
 
@@ -440,7 +442,8 @@ export function OrdersTableComplete({ orders, today, timeZone }: {
         </div>
       ) : (
         <div className="border-t border-zinc-200 px-3 py-1.5 text-caption text-zinc-500">
-          {stats.totalOrders} შეკვეთა · შემოსავალი {formatMoney(stats.totalRevenue)} · მოგება {formatMoney(stats.totalProfit)}{margin} · საშუალო {formatMoney(stats.averageOrderValue)}
+          {stats.totalOrders} შეკვეთა · მიტანილი {stats.delivered} · <b className="font-bold text-zinc-700">გაყიდული {stats.units} ერთეული</b>
+          {stats.unitsPerOrder != null && ` (საშ. ${stats.unitsPerOrder.toFixed(1)} შეკვეთაზე)`} · შემოსავალი {formatMoney(stats.totalRevenue)} · მოგება {formatMoney(stats.totalProfit)}{margin} · საშუალო შეკვეთა {formatMoney(stats.averageOrderValue)}
         </div>
       )}
 

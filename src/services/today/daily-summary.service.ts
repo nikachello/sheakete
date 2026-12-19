@@ -5,6 +5,7 @@ import { getSettings } from "@/services/settings/settings.service";
 import { dayRangeInZone } from "@/lib/time";
 import { INCOMING_LEADS } from "@/lib/test-leads";
 import { orderGrossRevenue } from "@/lib/order-financials";
+import { unitTotals } from "@/lib/units";
 import { formatDate } from "@/lib/format-date";
 import type { DailySummary } from "@/lib/telegram";
 
@@ -30,6 +31,7 @@ export async function getDailySummary(now = new Date()): Promise<DailySummary> {
       leads,
       confirmed: moved(OrderStatus.CONFIRMED),
       delivered: delivered.length,
+      units: unitTotals(delivered).units,
       refused: moved(OrderStatus.REFUSED) + moved(OrderStatus.RETURNED),
       revenue: delivered.reduce((sum, o) => sum + orderGrossRevenue(o), 0),
     },

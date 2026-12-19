@@ -115,6 +115,9 @@ export default async function FinancesPage({ searchParams }: {
   const periodLabel = range ? rangeLabel : partial ? "თვე დღემდე" : monthName(selected.year, selected.month);
   const nothingToCompare = range ? "შესადარებელი პერიოდი არ არის" : "შესადარებელი თვე არ არის";
 
+  // Units the customers kept: one order can hold several.
+  const units = c.products.reduce((sum, x) => sum + x.units, 0);
+  const prevUnits = p.products.reduce((sum, x) => sum + x.units, 0);
   // Ad spend is known per product only when Meta is synced.
   const perProduct = perProductBreakdown(r.products, r.ads.synced);
   // The period as it goes into links, so switching a tab keeps it.
@@ -156,13 +159,15 @@ export default async function FinancesPage({ searchParams }: {
 
       {tab === "overview" && <>
       {/* Headline */}
-      <StatGrid>
+      <StatGrid columns={5}>
         <Stat label="შემოსავალი (მიტანილი)" value={money(c.totalRevenue)} hint={comparable ? <Delta cur={c.totalRevenue} prev={p.totalRevenue} /> : nothingToCompare} />
         <Stat label="მოგება რეკლამამდე და ხარჯებამდე" value={money(c.grossProfit)} hint={comparable ? <Delta cur={c.grossProfit} prev={p.grossProfit} /> : nothingToCompare} />
         <Stat label="წმინდა მოგება" value={money(c.netProfit)} tone={c.netProfit < 0 ? "critical" : "default"}
           hint={expensesCompare ? <Delta cur={c.netProfit} prev={p.netProfit} /> : partial && !range ? "თვე ჯერ არ დასრულებულა" : nothingToCompare} />
         <Stat label="მიტანილი შეკვეთები" value={String(c.orderCount)}
-          hint={<>{comparable && <><Delta cur={c.orderCount} prev={p.orderCount} /> · </>}საშუალო {money(c.averageOrderValue)}</>} />
+          hint={<>{comparable && <><Delta cur={c.orderCount} prev={p.orderCount} /> · </>}საშუალო შეკვეთა {money(c.averageOrderValue)}</>} />
+        <Stat label="გაყიდული ერთეული" value={String(units)}
+          hint={<>{comparable && <><Delta cur={units} prev={prevUnits} /> · </>}{c.orderCount > 0 ? `საშუალოდ ${(units / c.orderCount).toFixed(1)} ერთეული შეკვეთაზე` : "მიტანილი შეკვეთა არ არის"}</>} />
       </StatGrid>
 
       {projection && (
@@ -419,7 +424,7 @@ export default async function FinancesPage({ searchParams }: {
                 <TableRow>
                   <TableHead stickyLeft>პროდუქტი</TableHead>
                   <TableHead numeric>მიტანილი</TableHead>
-                  <TableHead numeric>ერთ.</TableHead>
+                  <TableHead numeric>გაყიდული ერთ.</TableHead>
                   <TableHead numeric>დაბრუნ.</TableHead>
                   <TableHead numeric>შემოსავალი</TableHead>
                   <TableHead numeric>თვითღირ.</TableHead>

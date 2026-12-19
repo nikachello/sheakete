@@ -16,11 +16,12 @@ test("leadMessage: the request, what is known about the number, and a link to th
 
 test("dailySummaryMessage lists only what needs doing", () => {
   const base = {
-    date: "20.12.2026", yesterday: { leads: 5, confirmed: 3, delivered: 2, refused: 1, revenue: 128 },
+    date: "20.12.2026", yesterday: { leads: 5, confirmed: 3, delivered: 2, units: 4, refused: 1, revenue: 128 },
     toCall: 0, callbacksDue: 0, toShip: 0, toShipLate: 0, inTransit: 0, inTransitLate: 0, courierOwes: 0, courierOverdue: 0, stockAlerts: [],
   };
   const quiet = dailySummaryMessage(base);
   assert.match(quiet, /ლიდი: 5 · დადასტურდა: 3/);
+  assert.match(quiet, /მიტანილი: 2 შეკვეთა, 4 ერთეული · უარი: 1/);
   assert.match(quiet, /გასაკეთებელი არაფერია\./);
   const busy = dailySummaryMessage({ ...base, toCall: 4, callbacksDue: 1, toShip: 3, toShipLate: 2, inTransit: 6, courierOwes: 250, courierOverdue: 64, stockAlerts: ["ნათურა: დარჩა 3"] }, "https://shop.example");
   assert.match(busy, /დასარეკი: 4 \(1 დათქმული გადარეკვა\)/);
