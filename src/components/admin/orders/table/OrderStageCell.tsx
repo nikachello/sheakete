@@ -6,7 +6,8 @@ import { changeOrderStage, undoOrderStage } from "@/actions/admin/orders-actions
 import { NEXT_STAGES, STAGE_COLORS, STAGE_LABELS, STAGE_TONES } from "@/lib/orders/stages";
 import { ChevronDown, Undo2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Field } from "@/components/admin/ui/field";
+import { Field, NativeSelect } from "@/components/admin/ui/field";
+import { REFUSAL_REASONS } from "@/lib/orders/refusal-reasons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -26,6 +27,7 @@ type StageOrder = Pick<
 >;
 
 const money = formatMoney;
+const OTHER = "__other";
 
 export function StageBadge({ order, control = false }: { order: Pick<Order, "status" | "quantity" | "deliveredQuantity">; control?: boolean }) {
   const partial = order.status === "DELIVERED" && order.deliveredQuantity != null;
@@ -94,9 +96,9 @@ export function OrderStageCell({ order }: { order: StageOrder }) {
           cashCollected: parseFloat(cash),
         }));
       case "REFUSED":
-        return run(() => changeOrderStage(order.id, { to: "REFUSED", returnFee: parseFloat(fee) || 0 }));
+        return run(() => changeOrderStage(order.id, { to: "REFUSED", returnFee: parseFloat(fee) || 0, reason: reason.trim() || undefined }));
       case "RETURNED":
-        return run(() => changeOrderStage(order.id, { to: "RETURNED", returnFee: parseFloat(fee) || 0 }));
+        return run(() => changeOrderStage(order.id, { to: "RETURNED", returnFee: parseFloat(fee) || 0, reason: reason.trim() || undefined }));
       case "CANCELLED":
         return run(() => changeOrderStage(order.id, { to: "CANCELLED", reason: reason || undefined }));
       default:
@@ -180,6 +182,21 @@ export function OrderStageCell({ order }: { order: StageOrder }) {
 
           {(target === "REFUSED" || target === "RETURNED") && (
             <div className="space-y-3">
+              <Field label="რატომ მოვიდა უკან?" hint="ითვლება ფინანსებში, უარების მიზეზებში.">
+                <NativeSelect
+                  value={reason === "" ? "" : (REFUSAL_REASONS as readonly string[]).includes(reason) ? reason : OTHER}
+                  onChange={(e) => setReason(e.target.value === OTHER ? " " : e.target.value)}
+                >
+                  <option value="">მიზეზი უცნობია</option>
+                  {REFUSAL_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                  <option value={OTHER}>სხვა</option>
+                </NativeSelect>
+              </Field>
+              {reason !== "" && !(REFUSAL_REASONS as readonly string[]).includes(reason) && (
+                <Field label="სხვა მიზეზი">
+                  <Input value={reason.trimStart()} onChange={(e) => setReason(e.target.value || " ")} maxLength={200} autoFocus />
+                </Field>
+              )}
               <Field label="კურიერის საფასური ამ ამანათისთვის, ₾"
                 hint="ჩაიწერება ზარალად ამ შეკვეთაზე. უარზე კურიერის საფასური იგივეა, რაც მიწოდებაზე.">
                 <Input type="number" step="0.01" min={0} value={fee} onChange={(e) => setFee(e.target.value)} className="text-right tabular-nums" />

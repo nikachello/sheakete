@@ -8,6 +8,8 @@ import { ageLabel } from "@/lib/today";
 import { formatMoney } from "@/lib/money";
 import { STAGE_LABELS } from "@/lib/orders/stages";
 import { STANDING_LABELS } from "@/lib/customers";
+import { getBlocklist } from "@/services/customers/blocklist.service";
+import { findBlocked } from "@/lib/blocklist";
 import { LeadActions } from "@/components/admin/leads/table/columns";
 import { OrderHistoryButton } from "@/components/admin/orders/OrderHistoryDialog";
 import { OrderEditButton } from "@/components/admin/orders/OrderEditDialog";
@@ -32,6 +34,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
   await requireAdmin();
   const { lead: selectedId } = await searchParams;
   const { now, settings, queue, head, current, tries, samePhone, standing, customerKey } = await getCallQueue(new Date(), selectedId);
+  const blocked = current ? findBlocked(await getBlocklist(), current.customerPhone) : null;
   const when = (d: Date) =>
     d.toLocaleString("ka-GE", { timeZone: settings.timeZone, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   // Everyone waiting except the lead on the card.
@@ -108,6 +111,12 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
                 </>
               )}
             </dl>
+            {blocked && (
+              <Banner tone="critical" title="ეს ნომერი შავ სიაშია">
+                {blocked.note || "მიზეზი მითითებული არ არის."}{" "}
+                {customerKey && <Link href={`/admin/customers/${customerKey}`} className="underline underline-offset-2">მყიდველის გვერდი</Link>}
+              </Banner>
+            )}
             {samePhone.length > 0 && (
               <Banner
                 tone={standing === "risky" ? "critical" : standing === "good" ? "info" : "warning"}

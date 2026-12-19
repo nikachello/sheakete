@@ -27,3 +27,29 @@ test("customerSummary: counts, money and standing", () => {
   assert.equal(s.first?.getUTCDate(), 1);
   assert.equal(s.last?.getUTCDate(), 9);
 });
+
+test("blocklist: block, find however the number is typed, replace the note, unblock", async () => {
+  const { findBlocked, parseBlocklist, withBlocked, withoutBlocked } = await import("../src/lib/blocklist");
+  const now = new Date("2026-12-20T10:00:00Z");
+  let list = withBlocked([], "+995 555 12 34 56", "  ორჯერ არ აიღო  ", now);
+  assert.deepEqual(list, [{ phone: "555123456", note: "ორჯერ არ აიღო", at: now.toISOString() }]);
+  assert.equal(findBlocked(list, "555123456")?.note, "ორჯერ არ აიღო");
+  assert.equal(findBlocked(list, "995555123456")?.phone, "555123456");
+  assert.equal(findBlocked(list, "555000000"), null);
+  list = withBlocked(list, "555123456", "სხვა მიზეზი", now);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].note, "სხვა მიზეზი");
+  assert.deepEqual(withoutBlocked(list, "+995555123456"), []);
+  assert.throws(() => withBlocked([], "12", "", now));
+  // A damaged stored value never breaks the admin.
+  assert.deepEqual(parseBlocklist("oops"), []);
+  assert.deepEqual(parseBlocklist([{ phone: "555123456" }, { phone: 5 }, null, { phone: "+995555123456" }]), [{ phone: "555123456", note: "", at: "" }]);
+});
+
+test("refusal reasons are counted, free text as other", async () => {
+  const { countRefusalReasons } = await import("../src/lib/orders/refusal-reasons");
+  assert.deepEqual(
+    countRefusalReasons(["გადაიფიქრა", "გადაიფიქრა", "ფული არ ჰქონდა", "ძაღლმა შეჭამა", null, " "]),
+    [{ reason: "გადაიფიქრა", count: 2 }, { reason: "მიზეზი არ არის", count: 2 }, { reason: "ფული არ ჰქონდა", count: 1 }, { reason: "სხვა", count: 1 }],
+  );
+});

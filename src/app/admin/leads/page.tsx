@@ -10,6 +10,8 @@ import { getSettings } from "@/services/settings/settings.service";
 import { PRESET_LABELS, rangeWindow, resolvePeriod } from "@/lib/periods";
 import { dayInZone } from "@/lib/ad-spend";
 import { formatDate } from "@/lib/format-date";
+import { getBlocklist } from "@/services/customers/blocklist.service";
+import { findBlocked } from "@/lib/blocklist";
 
 // The browser tab names the page, so several admin tabs can be told apart.
 export const metadata = { title: "ლიდები" };
@@ -30,13 +32,14 @@ export default async function LeadsPage({ searchParams }: {
   const day = (d: Date) => dayInZone(d, timeZone);
   const lastDay = (end: Date) => new Date(end.getTime() - 1);
 
-  const [stats, leads, last30, outcomes, before] = await Promise.all([
+  const [stats, leads, last30, outcomes, before, blocklist] = await Promise.all([
     getLeadsStats(),
     getLeads(),
     // The card on top always says "last 30 days", whatever the period below.
     getLeadOutcomes(30, now),
     getLeadOutcomes({ start: win.start, end: win.end }, now),
     getLeadOutcomes({ start: win.compareStart, end: win.compareEnd }, now),
+    getBlocklist(),
   ]);
   const span = (from: Date, to: Date) =>
     day(from) === day(lastDay(to)) ? formatDate(from) : `${formatDate(from)} – ${formatDate(lastDay(to))}`;
@@ -44,7 +47,7 @@ export default async function LeadsPage({ searchParams }: {
   return (
     <Page title="ლიდები" wide>
       <LeadsStatsCards cards={leadsStatsToCards(stats, last30)} />
-      <LeadsTable leads={leads} />
+      <LeadsTable leads={blocklist.length ? leads.map((l) => ({ ...l, blocked: findBlocked(blocklist, l.customerPhone) != null })) : leads} />
       <LeadOutcomesCard
         outcomes={outcomes}
         previous={before.total > 0 ? before : null}

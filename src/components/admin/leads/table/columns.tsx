@@ -350,6 +350,7 @@ export const leadColumns: ColumnDef<Lead>[] = [
     cell: ({ row }) => (
       <div className="flex items-center gap-1">
         <Link href={`/admin/orders/${row.original.id}`} className="font-bold hover:underline" title="განაცხადის გვერდი">{row.getValue("customerName")}</Link>
+        {row.original.blocked && <Badge tone="critical">შავი სია</Badge>}
         <OrderHistoryButton orderId={row.original.id} title={row.original.customerName} />
       </div>
     ),

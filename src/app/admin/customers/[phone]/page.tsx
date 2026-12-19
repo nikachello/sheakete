@@ -11,6 +11,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatMoney } from "@/lib/money";
 import { formatPhone } from "@/lib/phone";
 import { formatDate } from "@/lib/format-date";
+import { Badge } from "@/components/ui/badge";
+import { Banner } from "@/components/ui/alert";
+import { BlockButton } from "@/components/admin/customers/BlockButton";
+import { getBlocklist } from "@/services/customers/blocklist.service";
+import { findBlocked } from "@/lib/blocklist";
 
 export const metadata = { title: "მყიდველი" };
 export const dynamic = "force-dynamic";
@@ -21,20 +26,27 @@ export default async function CustomerPage({ params }: { params: Promise<{ phone
   const customer = await getCustomer(decodeURIComponent((await params).phone));
   if (!customer) notFound();
   const { summary: s } = customer;
+  const blocked = findBlocked(await getBlocklist(), customer.phone);
 
   return (
     <Page
-      title={<span className="flex flex-wrap items-center gap-2">{customer.name}<StandingBadge standing={s.standing} /></span>}
+      title={<span className="flex flex-wrap items-center gap-2">{customer.name}<StandingBadge standing={s.standing} />{blocked && <Badge tone="critical">შავ სიაშია</Badge>}</span>}
       subtitle={<>
         <Link href="/admin/orders" className="hover:underline">შეკვეთები</Link> / მყიდველი · {formatPhone(customer.phone)}
         {s.first && <> · პირველად {formatDate(s.first)}</>}
       </>}
-      actions={
+      actions={<>
+        <BlockButton phone={customer.phone} name={customer.name} blocked={blocked != null} />
         <Button variant="outline" asChild>
           <a href={`tel:${customer.phone}`}><Phone />დარეკვა</a>
         </Button>
-      }
+      </>}
     >
+      {blocked && (
+        <Banner tone="critical" title="ეს ნომერი შავ სიაშია">
+          {blocked.note || "მიზეზი მითითებული არ არის."}{blocked.at && ` დაემატა ${formatDate(blocked.at)}.`}
+        </Banner>
+      )}
       <StatGrid>
         <Stat label="შეკვეთა და განაცხადი" value={String(s.orders)} hint={s.open > 0 ? `${s.open} მიმდინარე` : "მიმდინარე არ არის"} />
         <Stat label="მიტანილი" value={String(s.delivered)} hint={s.spent > 0 ? `გადაიხადა ${formatMoney(s.spent)}` : "ჯერ არაფერი უყიდია"} />

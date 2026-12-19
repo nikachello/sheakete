@@ -20,6 +20,9 @@ import { formatMoney } from "@/lib/money";
 import { formatPhone } from "@/lib/phone";
 import { formatDateTime } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { getBlocklist } from "@/services/customers/blocklist.service";
+import { findBlocked } from "@/lib/blocklist";
 
 export const metadata = { title: "შეკვეთა" };
 export const dynamic = "force-dynamic";
@@ -52,6 +55,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
     actor: e.actor, summary: e.summary, data: (e.data as OrderEventData | null) ?? null,
   }));
   const place = [order.city, order.address].filter(Boolean).join(", ");
+  const blocked = findBlocked(await getBlocklist(), order.customerPhone);
 
   return (
     <Page
@@ -127,7 +131,10 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               <p className={place ? undefined : "text-zinc-500"}>{place || "მისამართი დასაზუსტებელია"}</p>
               {customer && (
                 <div className="space-y-1 border-t border-zinc-100 pt-2">
-                  <StandingBadge standing={customer.summary.standing} />
+                  <div className="flex flex-wrap gap-1.5">
+                    <StandingBadge standing={customer.summary.standing} />
+                    {blocked && <Badge tone="critical" title={blocked.note || undefined}>შავ სიაშია</Badge>}
+                  </div>
                   {customerLine(customer.summary) && <p className="text-caption text-zinc-500">{customerLine(customer.summary)}</p>}
                 </div>
               )}
