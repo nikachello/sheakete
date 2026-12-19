@@ -5,6 +5,7 @@ import { MonthPicker } from "@/components/admin/finances/MonthPicker";
 import { monthKey, monthName } from "@/lib/months";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MonthlyTrend } from "@/components/admin/finances/MonthlyTrend";
+import { UnitEconomicsSection } from "@/components/admin/finances/UnitEconomics";
 import { formatMoney } from "@/lib/money";
 import { Page } from "@/components/admin/ui/page";
 import { Stat, StatGrid, Change } from "@/components/admin/ui/stat";
@@ -238,6 +239,9 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
           </CardContent>
         </Card>
       </div>
+
+      {/* What one order earns, what refusals cost, and how far ads can go */}
+      <UnitEconomicsSection unit={r.unit} current={c} costPerLead={acq.costPerLead} position={pos} expected={exp} />
 
       {/* Money still to come (forecast, not counted in net worth) */}
       <Card>
