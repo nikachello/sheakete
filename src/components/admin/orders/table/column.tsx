@@ -60,6 +60,31 @@ const PaymentStatusBadge = ({ status, orderStatus }: { status: PaymentStatus; or
 };
 
 export const orderColumnsEnhanced = [
+  // Tick orders to ship them together or print their packing list.
+  columnHelper.display({
+    id: "select",
+    header: ({ table }) => (
+      <input
+        type="checkbox"
+        className="size-4 align-middle accent-zinc-900"
+        aria-label="ამ გვერდის ყველა შეკვეთის მონიშვნა"
+        checked={table.getIsAllPageRowsSelected()}
+        ref={(el) => { if (el) el.indeterminate = table.getIsSomePageRowsSelected() && !table.getIsAllPageRowsSelected(); }}
+        onChange={table.getToggleAllPageRowsSelectedHandler()}
+      />
+    ),
+    cell: ({ row }) => (
+      <input
+        type="checkbox"
+        className="size-4 align-middle accent-zinc-900"
+        aria-label={`მონიშვნა: ${row.original.customerName}`}
+        checked={row.getIsSelected()}
+        onChange={row.getToggleSelectedHandler()}
+      />
+    ),
+    enableSorting: false,
+    enableHiding: false,
+  }),
   columnHelper.accessor("customerName", {
     header: "მომხმარებელი",
     cell: (info) => (

@@ -127,6 +127,35 @@ export async function changeOrderStage(
 }
 
 /**
+ * Mark several confirmed orders as handed to the courier. Each order moves in
+ * its own transaction, so one that cannot move (already shipped, cancelled
+ * meanwhile, no stock) does not hold back the rest.
+ */
+export async function shipOrders(rawIds: unknown): Promise<
+  { success: true; shipped: number; failed: { id: string; error: string }[] } | { success: false; error: string }
+> {
+  try {
+    await requireAdmin();
+    const ids = z.array(z.string().uuid()).min(1).max(200).parse(rawIds);
+    let shipped = 0;
+    const failed: { id: string; error: string }[] = [];
+    for (const id of ids) {
+      try {
+        await prisma.$transaction((tx) => changeStage(tx, id, { to: OrderStatus.SHIPPED }));
+        shipped++;
+      } catch (error) {
+        failed.push({ id, error: errorMessage(error, "სტატუსი ვერ შეიცვალა") });
+      }
+    }
+    revalidateOrders();
+    return { success: true, shipped, failed };
+  } catch (error) {
+    console.error("Failed to ship orders:", error);
+    return { success: false, error: errorMessage(error, "შეკვეთები ვერ მოინიშნა გაგზავნილად") };
+  }
+}
+
+/**
  * Correct an order at any stage (e.g. a wrong delivery fee after delivery).
  * `seenUpdatedAt` is the order version the form was opened on.
  */

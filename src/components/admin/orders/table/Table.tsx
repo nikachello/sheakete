@@ -8,6 +8,7 @@ import {
   getSortedRowModel,
   flexRender,
   ColumnFiltersState,
+  RowSelectionState,
   SortingState,
   VisibilityState,
 } from "@tanstack/react-table";
@@ -43,6 +44,11 @@ import { getPresetFilters, PresetFilters, presetCounts } from "./filter-presets"
 import { orderColumnsEnhanced, DEFAULT_HIDDEN_COLUMNS, NARROW_HIDDEN_COLUMNS, type ColumnMeta } from "./column";
 import { exportToCSV, printReport } from "./export-utils";
 import { formatMoney } from "@/lib/money";
+import { packingListHtml } from "@/lib/packing-list";
+import { formatDateTime } from "@/lib/format-date";
+import { shipOrders } from "@/actions/admin/orders-actions";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-labels";
 import { STAGE_LABELS } from "@/lib/orders/stages";
 
@@ -72,6 +78,9 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
     try { localStorage.setItem("orders-columns", JSON.stringify(next)); } catch {}
   };
   const [globalFilter, setGlobalFilter] = useState("");
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [shipping, setShipping] = useState(false);
+  const router = useRouter();
   const [showFilters, setShowFilters] = useState(false);
   const [showColumnSettings, setShowColumnSettings] = useState(false);
   const [activePreset, setActivePreset] = useState<string | null>(null);
@@ -101,7 +110,12 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
       sorting,
       columnVisibility,
       globalFilter,
+      rowSelection,
     },
+    // Rows are known by order id, so a selection survives sorting, paging and a reload of the list.
+    getRowId: (row) => row.id,
+    enableRowSelection: true,
+    onRowSelectionChange: setRowSelection,
     onPaginationChange: setPagination,
     onColumnFiltersChange: setColumnFilters,
     onSortingChange: setSorting,
@@ -187,6 +201,38 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
   };
 
   const counts = useMemo(() => presetCounts(orders), [orders]);
+
+  // ── Bulk actions on ticked orders ──
+  const selected = useMemo(() => enrichedOrders.filter((o) => rowSelection[o.id]), [enrichedOrders, rowSelection]);
+  const toShip = selected.filter((o) => o.status === "CONFIRMED");
+
+  const printPackingList = () => {
+    const w = window.open("", "_blank");
+    if (!w) return toast.error("ბრაუზერმა ახალი ფანჯარა დაბლოკა. დაუშვით ამ საიტისთვის და სცადეთ თავიდან.");
+    w.document.write(packingListHtml(selected, formatDateTime(new Date())));
+    w.document.close();
+    w.focus();
+    w.print();
+  };
+
+  const shipSelected = async () => {
+    if (shipping || toShip.length === 0) return;
+    setShipping(true);
+    try {
+      const res = await shipOrders(toShip.map((o) => o.id));
+      if (!res.success) return void toast.error(res.error);
+      if (res.shipped > 0) toast.success(`${res.shipped} შეკვეთა მოინიშნა გაგზავნილად`);
+      if (res.failed.length > 0) {
+        const names = res.failed.map((f) => toShip.find((o) => o.id === f.id)?.customerName ?? f.id).join(", ");
+        toast.error(`${res.failed.length} ვერ მოინიშნა: ${names}. ${res.failed[0].error}`);
+      }
+      // Keep only the ones that did not move, so they can be looked at.
+      setRowSelection(Object.fromEntries(res.failed.map((f) => [f.id, true])));
+      router.refresh();
+    } finally {
+      setShipping(false);
+    }
+  };
   const filterCount = columnFilters.length;
   const visibleColumns = table.getVisibleLeafColumns().length;
   const margin = stats.totalRevenue > 0 ? ` (${((stats.totalProfit / stats.totalRevenue) * 100).toFixed(1)}%)` : "";
@@ -352,10 +398,25 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
         </div>
       )}
 
-      {/* Filtered totals */}
-      <div className="border-t border-zinc-200 px-3 py-1.5 text-caption text-zinc-500">
-        {stats.totalOrders} შეკვეთა · შემოსავალი {formatMoney(stats.totalRevenue)} · მოგება {formatMoney(stats.totalProfit)}{margin} · საშუალო {formatMoney(stats.averageOrderValue)}
-      </div>
+      {/* Filtered totals, or what can be done with the ticked orders */}
+      {selected.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 border-t border-zinc-200 bg-zinc-50 px-3 py-1.5">
+          <span className="mr-1 font-bold">{selected.length} მონიშნულია</span>
+          <Button size="sm" onClick={shipSelected} loading={shipping} disabled={toShip.length === 0}
+            title={toShip.length === 0 ? "მონიშნულებში დადასტურებული შეკვეთა არ არის" : "კურიერს გადაეცა: დადასტურებული შეკვეთები გადავა „გაგზავნილში“"}>
+            გაგზავნილად მონიშვნა{toShip.length > 0 && toShip.length !== selected.length ? ` (${toShip.length})` : ""}
+          </Button>
+          <Button size="sm" variant="outline" onClick={printPackingList}>შეფუთვის სიის ბეჭდვა</Button>
+          <Button size="sm" variant="ghost" onClick={() => setRowSelection({})}>მონიშვნის მოხსნა</Button>
+          {toShip.length !== selected.length && toShip.length > 0 && (
+            <span className="text-caption text-zinc-500">გაგზავნილად მხოლოდ დადასტურებული {toShip.length} გადავა.</span>
+          )}
+        </div>
+      ) : (
+        <div className="border-t border-zinc-200 px-3 py-1.5 text-caption text-zinc-500">
+          {stats.totalOrders} შეკვეთა · შემოსავალი {formatMoney(stats.totalRevenue)} · მოგება {formatMoney(stats.totalProfit)}{margin} · საშუალო {formatMoney(stats.averageOrderValue)}
+        </div>
+      )}
 
       {/* Table: one scroll box, sticky header, sticky first column */}
       <TableBox className="max-h-[70dvh] border-t border-zinc-200 lg:max-h-none lg:min-h-0 lg:flex-1">
@@ -409,7 +470,8 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
                     return (
                       <TableCell key={cell.id} numeric={meta?.numeric} stickyLeft={meta?.sticky}
                         // Edit and history stay in view however far the table is scrolled sideways.
-                        className={cell.column.id === "actions" ? "sticky right-0 z-[5] w-px border-l border-zinc-100 py-0 pr-1.5" : undefined}>
+                        className={cell.column.id === "actions" ? "sticky right-0 z-[5] w-px border-l border-zinc-100 py-0 pr-1.5"
+                          : cell.column.id === "select" ? "w-px pr-0" : undefined}>
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </TableCell>
                     );
