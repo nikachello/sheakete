@@ -21,7 +21,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useRef, useCallback } from "react";
+import { Floating } from "@/components/admin/ui/floating";
 import { Order } from "@prisma-client";
 import { failedDeliveryCost, orderGrossRevenue, orderProfit } from "@/lib/order-financials";
 import {
@@ -244,7 +245,7 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
               საწყისი
             </button>
           </div>
-          <div className="max-h-80 overflow-y-auto">
+          <div>
             {table.getAllLeafColumns().filter((c) => c.getCanHide()).map((column) => (
               <CheckboxLabel key={column.id} className="flex h-8 rounded-md px-2 hover:bg-zinc-100"
                 checked={column.getIsVisible()} onChange={column.getToggleVisibilityHandler()}>
@@ -444,28 +445,16 @@ function Popover({ open, onOpenChange, trigger, children, align = "left" }: {
   children: React.ReactNode;
   align?: "left" | "right";
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) onOpenChange(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onOpenChange(false); };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
-  }, [open, onOpenChange]);
+  const ref = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => onOpenChange(false), [onOpenChange]);
   return (
-    <div ref={ref} className="relative">
-      <Button variant="outline" onClick={() => onOpenChange(!open)} aria-expanded={open} className={cn(open && "bg-zinc-100")}>
+    <>
+      <Button ref={ref} variant="outline" onClick={() => onOpenChange(!open)} aria-expanded={open} className={cn(open && "bg-zinc-100")}>
         {trigger}
       </Button>
-      {open && (
-        <div className={cn(
-          "absolute top-full z-30 mt-1 min-w-52 rounded-lg border border-zinc-200 bg-white p-1 shadow-[0_4px_16px_rgb(0_0_0/0.08)]",
-          align === "right" ? "right-0" : "left-0"
-        )}>
-          {children}
-        </div>
-      )}
-    </div>
+      <Floating anchorRef={ref} open={open} onClose={close} align={align}>
+        {children}
+      </Floating>
+    </>
   );
 }

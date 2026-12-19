@@ -3,6 +3,7 @@
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Floating, FloatingItem } from "@/components/admin/ui/floating";
 
 export type SegmentOption<T extends string> = { value: T; label: React.ReactNode; count?: number; title?: string };
 
@@ -25,17 +26,12 @@ export function Segmented<T extends string>({ options, value, onChange, visible 
   label?: string;
 }) {
   const [open, setOpen] = React.useState(false);
-  const ref = React.useRef<HTMLDivElement>(null);
+  const ref = React.useRef<HTMLButtonElement>(null);
   const shown = options.slice(0, visible);
   const rest = options.slice(visible);
   const activeInRest = rest.find((o) => o.value === value);
 
-  React.useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
+  const close = React.useCallback(() => setOpen(false), []);
 
   const content = (o: SegmentOption<T>) => (
     <>
@@ -53,23 +49,20 @@ export function Segmented<T extends string>({ options, value, onChange, visible 
         </button>
       ))}
       {rest.length > 0 && (
-        <div ref={ref} className="relative">
-          <button type="button" onClick={() => setOpen((v) => !v)} className={itemClass(!!activeInRest)} aria-expanded={open}>
+        <>
+          <button ref={ref} type="button" onClick={() => setOpen((v) => !v)} className={itemClass(!!activeInRest)} aria-expanded={open}>
             {activeInRest ? content(activeInRest) : "მეტი"}
             <ChevronDown className="size-3.5" />
           </button>
-          {open && (
-            <div className="absolute left-0 top-full z-30 mt-1 min-w-44 rounded-lg border border-zinc-200 bg-white p-1 shadow-[0_4px_16px_rgb(0_0_0/0.08)]">
-              {rest.map((o) => (
-                <button key={o.value} type="button" title={o.title}
-                  onClick={() => { onChange(o.value); setOpen(false); }}
-                  className={cn("flex h-8 w-full items-center gap-1.5 rounded-md px-2 text-left text-body hover:bg-zinc-100", o.value === value && "font-bold")}>
-                  {content(o)}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+          <Floating anchorRef={ref} open={open} onClose={close} className="min-w-44">
+            {rest.map((o) => (
+              <FloatingItem key={o.value} title={o.title} active={o.value === value}
+                onClick={() => { onChange(o.value); setOpen(false); }}>
+                {content(o)}
+              </FloatingItem>
+            ))}
+          </Floating>
+        </>
       )}
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { Floating, FloatingItem } from "@/components/admin/ui/floating";
 import { dateInputValue } from "@/lib/time";
 import { MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import {
@@ -83,6 +84,8 @@ function PurchaseCard({ p, ...formProps }: { p: PurchaseView } & Omit<Props, "pu
 
   const confirm = useConfirm();
   const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const closeMenu = useCallback(() => setMenu(false), []);
 
   const act = async (fn: () => Promise<{ success: boolean; error?: string }>, ask?: { title: string; description: string; confirmLabel: string }) => {
     setMenu(false);
@@ -119,36 +122,31 @@ function PurchaseCard({ p, ...formProps }: { p: PurchaseView } & Omit<Props, "pu
           )}
           {isOpen && <ReceiveDialog p={p} />}
           {(p.status === "IN_TRANSIT" || p.status === "RECEIVED" || (isOpen && p.payments.length === 0)) && (
-            <div className="relative">
-              <Button size="icon-sm" variant="ghost" aria-label="სხვა ქმედებები" title="სხვა ქმედებები" aria-expanded={menu}
+            <>
+              <Button ref={menuRef} size="icon-sm" variant="ghost" aria-label="სხვა ქმედებები" title="სხვა ქმედებები" aria-expanded={menu}
                 onClick={() => setMenu((v) => !v)} disabled={busy}>
                 <MoreHorizontal />
               </Button>
-              {menu && (
-                <>
-                  <div className="fixed inset-0 z-20" onClick={() => setMenu(false)} />
-                  <div className="absolute right-0 top-full z-30 mt-1 min-w-52 rounded-lg border border-zinc-200 bg-white p-1 shadow-[0_4px_16px_rgb(0_0_0/0.08)]">
+              <Floating anchorRef={menuRef} open={menu} onClose={closeMenu} align="right">
                     {p.status === "IN_TRANSIT" && (
-                      <MenuItem onClick={() => act(() => setPurchaseInTransit(p.id, false))}>შეკვეთილზე დაბრუნება</MenuItem>
+                      <FloatingItem onClick={() => act(() => setPurchaseInTransit(p.id, false))}>შეკვეთილზე დაბრუნება</FloatingItem>
                     )}
                     {p.status === "RECEIVED" && (
-                      <MenuItem onClick={() => act(() => undoReceiveAction(p.id), {
+                      <FloatingItem onClick={() => act(() => undoReceiveAction(p.id), {
                         title: "მიღების გაუქმება?",
                         description: "ერთეულები მარაგიდან გამოაკლდება და საშუალო თვითღირებულება აღდგება.",
                         confirmLabel: "მიღების გაუქმება",
-                      })}>მიღების გაუქმება</MenuItem>
+                      })}>მიღების გაუქმება</FloatingItem>
                     )}
                     {isOpen && p.payments.length === 0 && (
-                      <MenuItem critical onClick={() => act(() => deletePurchaseAction(p.id), {
+                      <FloatingItem critical onClick={() => act(() => deletePurchaseAction(p.id), {
                         title: "შესყიდვის წაშლა?",
                         description: "შესყიდვა და მისი ხაზები სამუდამოდ წაიშლება.",
                         confirmLabel: "წაშლა",
-                      })}>წაშლა</MenuItem>
+                      })}>წაშლა</FloatingItem>
                     )}
-                  </div>
-                </>
-              )}
-            </div>
+              </Floating>
+            </>
           )}
         </div>
       </div>
@@ -206,14 +204,6 @@ function PurchaseCard({ p, ...formProps }: { p: PurchaseView } & Omit<Props, "pu
   );
 }
 
-function MenuItem({ children, onClick, critical = false }: { children: React.ReactNode; onClick: () => void; critical?: boolean }) {
-  return (
-    <button type="button" onClick={onClick}
-      className={`flex h-8 w-full items-center rounded-md px-2 text-left text-body hover:bg-zinc-100 ${critical ? "text-red-700 hover:bg-red-50" : ""}`}>
-      {children}
-    </button>
-  );
-}
 
 function ReceiveDialog({ p }: { p: PurchaseView }) {
   const [open, setOpen] = useState(false);
