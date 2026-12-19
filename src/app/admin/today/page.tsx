@@ -16,6 +16,9 @@ import { Page, EmptyState, SectionLabel } from "@/components/admin/ui/page";
 import { Stat, StatGrid } from "@/components/admin/ui/stat";
 import { formatMoney } from "@/lib/money";
 
+// The browser tab names the page, so several admin tabs can be told apart.
+export const metadata = { title: "დღეს" };
+
 export const dynamic = "force-dynamic";
 
 const money = formatMoney;

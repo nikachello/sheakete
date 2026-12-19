@@ -13,6 +13,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardHeaderRow, CardTitle } from "@/components/ui/card";
 import { Table, TableBox, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
+// The browser tab names the page, so several admin tabs can be told apart.
+export const metadata = { title: "საიტის ანალიტიკა" };
+
 export const dynamic = "force-dynamic";
 const number = (value: number) => new Intl.NumberFormat("en-US").format(value);
 const money = formatMoney;

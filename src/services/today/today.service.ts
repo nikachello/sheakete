@@ -1,4 +1,5 @@
 import { OrderStatus, OrderType, type Order } from "@prisma-client";
+import { INCOMING_LEADS } from "@/lib/test-leads";
 import { prisma } from "@/lib/prisma";
 import { dayRangeInZone } from "@/lib/time";
 import {
@@ -45,7 +46,7 @@ export async function getToday(now = new Date()) {
   const t: TodayThresholds = settings;
   const today = dayRangeInZone(now, settings.timeZone);
   const yesterday = dayRangeInZone(now, settings.timeZone, -1);
-  const incoming = { OR: [{ type: OrderType.LEAD }, { submissionId: { not: null } }] };
+  const incoming = INCOMING_LEADS;
 
   const [
     callbacksDue, callbacksLater, newLeads, noAnswer,

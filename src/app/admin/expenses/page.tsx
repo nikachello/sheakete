@@ -24,6 +24,9 @@ import { formatMoney } from "@/lib/money";
 import { monthName, parseYearMonth } from "@/lib/months";
 import { expenseTypeLabel } from "@/lib/expense-labels";
 
+// The browser tab names the page, so several admin tabs can be told apart.
+export const metadata = { title: "ხარჯები" };
+
 export const dynamic = "force-dynamic";
 
 export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {

@@ -11,6 +11,7 @@ import { createLeadSchema } from "@/validations/lead.validation";
 import { TRACKING_PREFERENCE_COOKIE, SESSION_COOKIE, cleanUrl } from "@/lib/meta/shared";
 import { captureWebsiteContext, normalizePhone } from "@/lib/meta/payload";
 import { enqueueConversion, scheduleConversions } from "@/lib/meta/outbox";
+import { isTestName } from "@/lib/test-leads";
 import { recordOrderEvent } from "@/services/orders/order-history";
 import { ANALYTICS_COOKIE } from "@/lib/site-analytics/shared";
 import { analyticsSigningKey, readIdentity, serverSiteAnalyticsEnabled } from "@/lib/site-analytics/identity";
@@ -100,7 +101,8 @@ export async function createLead(rawData: unknown) {
         orderId: order.id, kind: "CREATED", actor: "website",
         toStatus: order.status, at: order.createdAt, summary: order.comboDetails,
       });
-      return { id: order.id, eventId: attribution ? `lead_${order.id}` : undefined, created: true, order };
+      // No event id for a test lead, so the browser pixel does not fire a Lead either.
+      return { id: order.id, eventId: attribution && !isTestName(order.customerName) ? `lead_${order.id}` : undefined, created: true, order };
     });
 
     if (result.created) {

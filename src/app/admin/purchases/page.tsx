@@ -5,6 +5,9 @@ import { getSettings } from "@/services/settings/settings.service";
 import { getProducts } from "@/actions/admin/products-actions";
 import { PurchasesView } from "@/components/admin/purchases/PurchasesView";
 
+// The browser tab names the page, so several admin tabs can be told apart.
+export const metadata = { title: "შესყიდვები" };
+
 export const dynamic = "force-dynamic";
 
 export default async function PurchasesPage() {

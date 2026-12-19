@@ -40,7 +40,7 @@ const groups: { title: string; items: Item[] }[] = [
     title: "ფული და მარაგი",
     items: [
       { label: "კურიერთან ანგარიში", icon: Banknote, href: "/admin/remittances" },
-      { label: "მარაგები", icon: Package, href: "/admin/stocks" },
+      { label: "მარაგი", icon: Package, href: "/admin/stocks" },
       { label: "შესყიდვები", icon: Container, href: "/admin/purchases" },
       { label: "ფინანსები", icon: TrendingUp, href: "/admin/finances" },
       { label: "ხარჯები", icon: Receipt, href: "/admin/expenses" },

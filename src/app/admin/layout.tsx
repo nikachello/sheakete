@@ -1,7 +1,14 @@
 import React from "react";
+import type { Metadata } from "next";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { getSettings } from "@/services/settings/settings.service";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
+
+// Each page sets its own name; the admin is never for search engines.
+export const metadata: Metadata = {
+  title: { template: "%s · ადმინი", default: "ადმინი" },
+  robots: { index: false, follow: false },
+};
 
 // Reads settings from the database: never prerender at build time.
 export const dynamic = "force-dynamic";

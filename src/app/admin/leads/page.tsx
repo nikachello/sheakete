@@ -6,6 +6,9 @@ import { Page } from "@/components/admin/ui/page";
 import { LeadOutcomesCard } from "@/components/admin/leads/LeadOutcomesCard";
 import { getLeadOutcomes } from "@/services/leads/lead-outcomes.service";
 
+// The browser tab names the page, so several admin tabs can be told apart.
+export const metadata = { title: "ლიდები" };
+
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 

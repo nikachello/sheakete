@@ -18,6 +18,9 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBox, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
+// The browser tab names the page, so several admin tabs can be told apart.
+export const metadata = { title: "ფინანსები" };
+
 export const dynamic = "force-dynamic";
 
 const money = formatMoney;
