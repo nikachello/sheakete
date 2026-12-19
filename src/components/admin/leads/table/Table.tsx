@@ -16,11 +16,17 @@ import { leadColumns } from "./columns";
 import {
   Table,
   TableBody,
+  TableBox,
   TableCell,
+  TableEmpty,
   TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Segmented } from "@/components/admin/ui/segmented";
+import { Pagination } from "@/components/admin/ui/pagination";
 
 interface Props {
   leads: Lead[];
@@ -48,7 +54,7 @@ export function LeadsTable({ leads }: Props) {
   };
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
-    pageSize: 10,
+    pageSize: 25,
   });
 
   const table = useReactTable({
@@ -65,141 +71,70 @@ export function LeadsTable({ leads }: Props) {
   });
 
   return (
-    <div className="w-full max-w-full space-y-4">
-      {/* Header + Search */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between px-2">
-        <div>
-          <h2 className="text-lg sm:text-xl font-semibold tracking-tight text-slate-900">
-            ლიდები
-          </h2>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-            მართეთ თქვენი პოტენციური კლიენტების სია.
-          </p>
-        </div>
-
-        <div className="mt-2 sm:mt-0 flex flex-wrap items-center gap-2">
-          <div className="flex gap-1" role="tablist" aria-label="ლიდების ფილტრი">
-            {(Object.keys(VIEWS) as View[]).map((v) => (
-              <button
-                key={v}
-                type="button"
-                role="tab"
-                aria-selected={view === v}
-                onClick={() => { setView(v); setPagination((p) => ({ ...p, pageIndex: 0 })); }}
-                className={`rounded-full border px-3 py-1.5 text-xs sm:text-sm ${view === v ? "border-zinc-900 bg-zinc-900 text-white" : "bg-white"}`}
-              >
-                {VIEWS[v].label} ({countFor(v)})
-              </button>
-            ))}
-          </div>
-          <input
-            type="text"
-            placeholder="ძიება..."
+    <div className="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white">
+      <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-2 py-1.5">
+        <Segmented
+          label="ლიდების ფილტრი"
+          value={view}
+          onChange={(v) => { setView(v); setPagination((p) => ({ ...p, pageIndex: 0 })); }}
+          options={(Object.keys(VIEWS) as View[]).map((v) => ({ value: v, label: VIEWS[v].label, count: countFor(v) }))}
+        />
+      </div>
+      <div className="px-3 py-2">
+        <div className="relative max-w-md">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400" />
+          <Input
+            placeholder="ძებნა: სახელი, ტელეფონი, პროდუქტი"
+            aria-label="ძებნა"
             value={globalFilter ?? ""}
             onChange={(e) => setGlobalFilter(e.target.value)}
-            className="w-full sm:w-64 px-3 py-2 border border-slate-300 rounded text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-slate-400"
+            className="pl-8"
           />
         </div>
       </div>
 
-      {/* Table */}
-      <div className="w-full rounded-lg border border-slate-200 bg-white shadow-sm overflow-x-auto overflow-y-auto max-h-[calc(100vh-280px)]">
-        <Table className="w-full min-w-[700px]">
-          <TableHeader className="bg-slate-50/50 sticky top-0 z-10">
+      <TableBox className="max-h-[calc(100dvh-9rem)] border-t border-zinc-200">
+        <Table>
+          <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <TableHead
-                    key={header.id}
-                    className="px-3 py-2 text-xs sm:text-sm font-medium uppercase tracking-wider text-slate-500 whitespace-nowrap"
-                  >
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(
-                          header.column.columnDef.header,
-                          header.getContext()
-                        )}
+                {headerGroup.headers.map((header, i) => (
+                  <TableHead key={header.id} stickyLeft={i === 0}
+                    numeric={(header.column.columnDef.meta as { numeric?: boolean } | undefined)?.numeric}>
+                    {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
                   </TableHead>
                 ))}
               </TableRow>
             ))}
           </TableHeader>
-
           <TableBody>
             {table.getRowModel().rows.length ? (
               table.getRowModel().rows.map((row) => (
-                <TableRow
-                  key={row.id}
-                  data-state={row.getIsSelected() && "selected"}
-                  className="group transition-colors hover:bg-slate-50/50"
-                >
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell
-                      key={cell.id}
-                      className="px-3 py-2 text-xs sm:text-sm whitespace-nowrap"
-                    >
-                      {flexRender(
-                        cell.column.columnDef.cell,
-                        cell.getContext()
-                      )}
+                <TableRow key={row.id} data-state={row.getIsSelected() && "selected"}>
+                  {row.getVisibleCells().map((cell, i) => (
+                    <TableCell key={cell.id} stickyLeft={i === 0}
+                      numeric={(cell.column.columnDef.meta as { numeric?: boolean } | undefined)?.numeric}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>
                   ))}
                 </TableRow>
               ))
             ) : (
-              <TableRow>
-                <TableCell
-                  colSpan={leadColumns.length}
-                  className="h-24 text-center text-muted-foreground text-xs sm:text-sm"
-                >
-                  {globalFilter
-                    ? "შედეგები არ მოიძებნა"
-                    : "აქტიური ლიდები არ გყავთ."}
-                </TableCell>
-              </TableRow>
+              <TableEmpty colSpan={leadColumns.length}>
+                {globalFilter ? "შედეგები არ მოიძებნა." : "აქტიური ლიდები არ გყავთ."}
+              </TableEmpty>
             )}
           </TableBody>
         </Table>
-      </div>
+      </TableBox>
 
-      {/* Pagination */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2 text-xs sm:text-sm">
-        <div className="text-muted-foreground">
-          გვერდი {table.getState().pagination.pageIndex + 1} /{" "}
-          {table.getPageCount() || 1} ({table.getFilteredRowModel().rows.length}{" "}
-          შედეგი)
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            className="px-3 py-1.5 border border-slate-300 rounded hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            onClick={() => table.setPageIndex(0)}
-            disabled={!table.getCanPreviousPage()}
-          >
-            ««
-          </button>
-          <button
-            className="px-3 py-1.5 border border-slate-300 rounded hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            onClick={() => table.previousPage()}
-            disabled={!table.getCanPreviousPage()}
-          >
-            წინა
-          </button>
-          <button
-            className="px-3 py-1.5 border border-slate-300 rounded hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            onClick={() => table.nextPage()}
-            disabled={!table.getCanNextPage()}
-          >
-            შემდეგი
-          </button>
-          <button
-            className="px-3 py-1.5 border border-slate-300 rounded hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            onClick={() => table.setPageIndex(table.getPageCount() - 1)}
-            disabled={!table.getCanNextPage()}
-          >
-            »»
-          </button>
-        </div>
-      </div>
+      <Pagination
+        pageIndex={table.getState().pagination.pageIndex}
+        pageSize={table.getState().pagination.pageSize}
+        total={table.getFilteredRowModel().rows.length}
+        onPageChange={(i) => table.setPageIndex(i)}
+        onPageSizeChange={(size) => setPagination({ pageIndex: 0, pageSize: size })}
+      />
     </div>
   );
 }

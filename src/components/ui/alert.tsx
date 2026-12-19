@@ -1,59 +1,42 @@
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
+import { CircleAlert, Info, TriangleAlert } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
-const alertVariants = cva(
-  "relative w-full rounded-lg border px-4 py-3 text-sm [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-foreground [&>svg~*]:pl-7",
-  {
-    variants: {
-      variant: {
-        default: "bg-background text-foreground",
-        destructive:
-          "border-destructive/50 text-destructive dark:border-destructive [&>svg]:text-destructive",
-      },
+const bannerVariants = cva("flex w-full gap-2.5 rounded-lg border px-3 py-2.5 text-body", {
+  variants: {
+    tone: {
+      info: "border-zinc-200 bg-white text-zinc-700",
+      warning: "border-amber-200 bg-amber-50 text-amber-900",
+      critical: "border-red-200 bg-red-50 text-red-900",
     },
-    defaultVariants: {
-      variant: "default",
-    },
-  }
-)
+  },
+  defaultVariants: { tone: "info" },
+})
 
-const Alert = React.forwardRef<
-  HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement> & VariantProps<typeof alertVariants>
->(({ className, variant, ...props }, ref) => (
-  <div
-    ref={ref}
-    role="alert"
-    className={cn(alertVariants({ variant }), className)}
-    {...props}
-  />
-))
-Alert.displayName = "Alert"
+const ICONS = { info: Info, warning: TriangleAlert, critical: CircleAlert } as const
 
-const AlertTitle = React.forwardRef<
-  HTMLParagraphElement,
-  React.HTMLAttributes<HTMLHeadingElement>
->(({ className, ...props }, ref) => (
-  <h5
-    ref={ref}
-    className={cn("mb-1 font-medium leading-none tracking-tight", className)}
-    {...props}
-  />
-))
-AlertTitle.displayName = "AlertTitle"
+/** A page-level message: an icon, an optional bold title, text, and optional actions. */
+function Banner({ tone = "info", title, children, actions, className, icon = true }: {
+  tone?: NonNullable<VariantProps<typeof bannerVariants>["tone"]>
+  title?: React.ReactNode
+  children?: React.ReactNode
+  actions?: React.ReactNode
+  className?: string
+  icon?: boolean
+}) {
+  const Icon = ICONS[tone]
+  return (
+    <div role={tone === "info" ? "status" : "alert"} className={cn(bannerVariants({ tone }), className)}>
+      {icon && <Icon className={cn("mt-0.5 size-4 shrink-0", tone === "info" ? "text-zinc-500" : tone === "warning" ? "text-amber-700" : "text-red-700")} />}
+      <div className="min-w-0 flex-1 space-y-1">
+        {title && <p className="font-bold">{title}</p>}
+        {children && <div>{children}</div>}
+        {actions && <div className="flex flex-wrap gap-2 pt-1">{actions}</div>}
+      </div>
+    </div>
+  )
+}
 
-const AlertDescription = React.forwardRef<
-  HTMLParagraphElement,
-  React.HTMLAttributes<HTMLParagraphElement>
->(({ className, ...props }, ref) => (
-  <div
-    ref={ref}
-    className={cn("text-sm [&_p]:leading-relaxed", className)}
-    {...props}
-  />
-))
-AlertDescription.displayName = "AlertDescription"
-
-export { Alert, AlertTitle, AlertDescription }
+export { Banner }

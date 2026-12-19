@@ -4,33 +4,32 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const badgeVariants = cva(
-  "inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+  "inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-caption",
   {
     variants: {
-      variant: {
-        default:
-          "border-transparent bg-primary text-primary-foreground shadow hover:bg-primary/80",
-        secondary:
-          "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        destructive:
-          "border-transparent bg-destructive text-destructive-foreground shadow hover:bg-destructive/80",
-        outline: "text-foreground",
+      tone: {
+        neutral: "bg-zinc-100 text-zinc-700",
+        info: "bg-blue-50 text-blue-700",
+        success: "bg-green-50 text-green-700",
+        warning: "bg-amber-50 text-amber-800",
+        critical: "bg-red-50 text-red-700",
+        attention: "bg-violet-50 text-violet-700",
       },
     },
     defaultVariants: {
-      variant: "default",
+      tone: "neutral",
     },
   }
 )
 
+export type BadgeTone = NonNullable<VariantProps<typeof badgeVariants>["tone"]>
+
 export interface BadgeProps
-  extends React.HTMLAttributes<HTMLDivElement>,
+  extends React.HTMLAttributes<HTMLSpanElement>,
     VariantProps<typeof badgeVariants> {}
 
-function Badge({ className, variant, ...props }: BadgeProps) {
-  return (
-    <div className={cn(badgeVariants({ variant }), className)} {...props} />
-  )
+function Badge({ className, tone, ...props }: BadgeProps) {
+  return <span className={cn(badgeVariants({ tone }), className)} {...props} />
 }
 
 export { Badge, badgeVariants }

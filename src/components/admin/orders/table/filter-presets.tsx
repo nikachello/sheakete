@@ -1,5 +1,7 @@
 "use client";
 
+import { Segmented } from "@/components/admin/ui/segmented";
+
 import { ColumnFiltersState } from "@tanstack/react-table";
 
 export type FilterPreset = {
@@ -103,6 +105,7 @@ export function getPresetFilters(presetId: string): ColumnFiltersState {
   }
 }
 
+/** The preset tabs: "ყველა" plus every preset; the first few are visible, the rest under "მეტი". */
 export function PresetFilters({
   activePreset,
   onPresetChange,
@@ -111,33 +114,15 @@ export function PresetFilters({
   onPresetChange: (presetId: string | null) => void;
 }) {
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
-        <button
-          onClick={() => onPresetChange(null)}
-          className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
-            activePreset === null
-              ? "bg-gray-900 text-white"
-              : "bg-white text-gray-700 border border-gray-300 hover:bg-gray-50"
-          }`}
-        >
-          ყველა
-        </button>
-        {filterPresets.map((preset) => (
-          <button
-            key={preset.id}
-            onClick={() => onPresetChange(preset.id)}
-            className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
-              activePreset === preset.id
-                ? "bg-gray-900 text-white"
-                : "bg-white text-gray-700 border border-gray-300 hover:bg-gray-50"
-            }`}
-            title={preset.description}
-          >
-            {preset.label}
-          </button>
-        ))}
-      </div>
-    </div>
+    <Segmented
+      label="შეკვეთების ხედები"
+      visible={6}
+      value={activePreset ?? "all"}
+      onChange={(v) => onPresetChange(v === "all" ? null : v)}
+      options={[
+        { value: "all", label: "ყველა" },
+        ...filterPresets.map((p) => ({ value: p.id, label: p.label, title: p.description })),
+      ]}
+    />
   );
 }

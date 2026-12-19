@@ -4,14 +4,15 @@ import { ColumnDef } from "@tanstack/react-table";
 import { Lead } from "@/types/leads";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Check, X, Phone, CalendarClock } from "lucide-react";
+import { X } from "lucide-react";
+import { toast } from "sonner";
 import { cancelLead, markAsNoAnswer, scheduleCallback } from "@/actions/admin/leads-actions";
 import { useState } from "react";
 import { OrderFormDialog } from "@/components/admin/orders/OrderFormDialog";
 import { OrderHistoryButton } from "@/components/admin/orders/OrderHistoryDialog";
-import { STAGE_COLORS, STAGE_LABELS } from "@/lib/orders/stages";
+import { STAGE_TONES, STAGE_LABELS } from "@/lib/orders/stages";
+import { Field } from "@/components/admin/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
@@ -30,10 +31,10 @@ const StatusBadge = ({ lead }: { lead: Lead }) => {
   const [now] = useState(() => Date.now()); // fixed per render pass; the page refreshes after each action
   const overdue = due != null && due.getTime() <= now;
   return (
-    <div className="flex flex-col items-start gap-1">
-      <Badge className={`${STAGE_COLORS[lead.status]} text-white`}>{STAGE_LABELS[lead.status]}</Badge>
+    <div className="flex items-center gap-1.5">
+      <Badge tone={STAGE_TONES[lead.status]}>{STAGE_LABELS[lead.status]}</Badge>
       {due && (
-        <span className={`text-xs ${overdue ? "text-red-600 font-semibold" : "text-muted-foreground"}`}>
+        <span className={`text-caption ${overdue ? "text-red-700" : "text-zinc-500"}`}>
           {overdue ? "დროა დარეკვის · " : ""}
           {formatWhen(due)}
         </span>
@@ -73,25 +74,22 @@ function CallbackDialog({ lead, open, onOpenChange }: { lead: Lead; open: boolea
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="sm:max-w-[400px]">
         <DialogHeader>
-          <DialogTitle>გადარეკვა — {lead.customerName}</DialogTitle>
+          <DialogTitle>გადარეკვა: {lead.customerName}</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
-          <div>
-            <Label>როდის დავურეკო?</Label>
+          <Field label="როდის დავურეკო?">
             <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
-          </div>
-          <div>
-            <Label>შენიშვნა (არასავალდებულო)</Label>
+          </Field>
+          <Field label="შენიშვნა (არასავალდებულო)">
             <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="მაგ. სამსახურშია, საღამოს დარეკე" />
-          </div>
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          </Field>
+          {error && <p className="text-body text-red-700">{error}</p>}
         </div>
         <DialogFooter>
-          <Button onClick={submit} disabled={busy || !when}>
-            {busy ? "..." : "შენახვა"}
-          </Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>გაუქმება</Button>
+          <Button onClick={submit} loading={busy} disabled={!when}>შენახვა</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -124,12 +122,12 @@ function CancelDialog({ lead, open, onOpenChange }: { lead: Lead; open: boolean;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="sm:max-w-[400px]">
         <DialogHeader>
-          <DialogTitle>გაუქმება — {lead.customerName}</DialogTitle>
+          <DialogTitle>ლიდის გაუქმება: {lead.customerName}</DialogTitle>
         </DialogHeader>
-        <div className="space-y-3">
-          <Label>რატომ უქმდება?</Label>
+        <div className="space-y-2">
+          <p className="text-body text-zinc-700">რატომ უქმდება?</p>
           <div className="flex flex-wrap gap-2">
             {[...CANCEL_REASONS, OTHER_REASON].map((r) => (
               <Button
@@ -146,11 +144,12 @@ function CancelDialog({ lead, open, onOpenChange }: { lead: Lead; open: boolean;
           {picked === OTHER_REASON && (
             <Input value={other} onChange={(e) => setOther(e.target.value)} placeholder="მიზეზი" maxLength={200} autoFocus />
           )}
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && <p className="text-body text-red-700">{error}</p>}
         </div>
         <DialogFooter>
-          <Button variant="destructive" onClick={submit} disabled={busy || !reason}>
-            {busy ? "..." : "გაუქმება"}
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>უკან</Button>
+          <Button variant="destructive" onClick={submit} loading={busy} disabled={!reason}>
+            ლიდის გაუქმება
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -172,7 +171,7 @@ export function LeadActions({ lead }: { lead: Lead }) {
     setBusy(true);
     try {
       const res = await action();
-      if (!res.success) alert(res.error ?? "შეცდომა");
+      if (!res.success) toast.error(res.error ?? "შეცდომა");
     } finally {
       setBusy(false);
     }
@@ -181,34 +180,26 @@ export function LeadActions({ lead }: { lead: Lead }) {
   const handleNoAnswer = () => run(() => markAsNoAnswer(lead.id));
 
   if (lead.status === "CONFIRMED" || lead.status === "CANCELLED") {
-    return <span className="text-sm text-muted-foreground">-</span>;
+    return <span className="text-zinc-400">—</span>;
   }
 
   return (
-    <div className="flex items-center gap-2">
-      <Button
-        size="sm"
-        variant="default"
-        className="bg-green-600 hover:bg-green-700"
-        onClick={() => setConvertDialogOpen(true)}
-      >
-        <Check className="w-4 h-4 mr-1" />
+    <div className="flex items-center gap-1.5">
+      <Button size="sm" onClick={() => setConvertDialogOpen(true)}>
         დადასტურება
       </Button>
 
       {/* On a NO_ANSWER lead this records another unanswered try. */}
-      <Button size="sm" variant="outline" onClick={handleNoAnswer}>
-        <Phone className="w-4 h-4 mr-1" />
+      <Button size="sm" variant="outline" onClick={handleNoAnswer} disabled={busy}>
         {lead.status === "NO_ANSWER" ? "ისევ არ პასუხობს" : "არ პასუხობს"}
       </Button>
 
       <Button size="sm" variant="outline" onClick={() => setCallbackOpen(true)}>
-        <CalendarClock className="w-4 h-4 mr-1" />
         გადარეკვა
       </Button>
 
-      <Button size="sm" variant="destructive" onClick={() => setCancelOpen(true)} aria-label="გაუქმება" title="გაუქმება">
-        <X className="w-4 h-4" />
+      <Button size="icon-sm" variant="ghost" className="text-zinc-500 hover:text-red-700" onClick={() => setCancelOpen(true)} aria-label="ლიდის გაუქმება" title="ლიდის გაუქმება">
+        <X />
       </Button>
 
       <CallbackDialog lead={lead} open={callbackOpen} onOpenChange={setCallbackOpen} />
@@ -242,8 +233,8 @@ export const leadColumns: ColumnDef<Lead>[] = [
     header: "მომხმარებელი",
     cell: ({ row }) => (
       <div className="flex items-center gap-1">
+        <span className="font-bold">{row.getValue("customerName")}</span>
         <OrderHistoryButton orderId={row.original.id} title={row.original.customerName} />
-        <span className="font-medium">{row.getValue("customerName")}</span>
       </div>
     ),
   },
@@ -253,7 +244,7 @@ export const leadColumns: ColumnDef<Lead>[] = [
     cell: ({ row }) => (
       <a
         href={`tel:${row.getValue("customerPhone")}`}
-        className="text-blue-600 hover:underline"
+        className="hover:underline"
       >
         {row.getValue("customerPhone")}
       </a>
@@ -276,22 +267,19 @@ export const leadColumns: ColumnDef<Lead>[] = [
     cell: ({ row }) => {
       const title = row.getValue("productTitle") as string | null;
       return title ? (
-        <span className="text-sm">{title}</span>
+        <span className="block max-w-[220px] truncate" title={title}>{title}</span>
       ) : (
-        <span className="text-sm text-muted-foreground">-</span>
+        <span className="text-zinc-400">—</span>
       );
     },
   },
   {
     accessorKey: "expectedPrice",
     header: "ფასი",
+    meta: { numeric: true },
     cell: ({ row }) => {
       const price = row.getValue("expectedPrice") as number | null;
-      return price ? (
-        <span className="font-medium">{formatMoney(price)}</span>
-      ) : (
-        <span className="text-sm text-muted-foreground">-</span>
-      );
+      return price ? formatMoney(price) : <span className="text-zinc-400">—</span>;
     },
   },
   {
@@ -299,7 +287,7 @@ export const leadColumns: ColumnDef<Lead>[] = [
     header: "ქალაქი",
     cell: ({ row }) => {
       const city = row.getValue("city") as string | null;
-      return city || <span className="text-sm text-muted-foreground">-</span>;
+      return city || <span className="text-zinc-400">—</span>;
     },
   },
   {
@@ -308,9 +296,7 @@ export const leadColumns: ColumnDef<Lead>[] = [
     cell: ({ row }) => {
       const date = new Date(row.getValue("createdAt"));
       return (
-        <span className="text-sm text-muted-foreground">
-          {date.toLocaleDateString("ka-GE")}
-        </span>
+        <span className="text-zinc-600">{date.toLocaleDateString("ka-GE")}</span>
       );
     },
   },
