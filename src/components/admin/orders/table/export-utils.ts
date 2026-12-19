@@ -93,23 +93,6 @@ export function exportToCSV(
   document.body.removeChild(link);
 }
 
-export function exportToJSON(
-  orders: EnrichedOrder[],
-  filename: string = "orders-export.json"
-) {
-  const jsonContent = JSON.stringify(orders, null, 2);
-  const blob = new Blob([jsonContent], { type: "application/json" });
-
-  const link = document.createElement("a");
-  const url = URL.createObjectURL(blob);
-  link.setAttribute("href", url);
-  link.setAttribute("download", filename);
-  link.style.visibility = "hidden";
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-}
-
 export function generateSummaryReport(orders: EnrichedOrder[]): string {
   const totalOrders = orders.length;
   const totalRevenue = orders.reduce((sum, o) => sum + o.revenue, 0);

@@ -106,12 +106,26 @@ export function getPresetFilters(presetId: string): ColumnFiltersState {
 }
 
 /** The preset tabs: "ყველა" plus every preset; the first few are visible, the rest under "მეტი". */
+/** How many orders each status-based tab holds (date tabs have no count). */
+export function presetCounts(orders: readonly { status: string; paymentStatus: string }[]): Record<string, number> {
+  const counts: Record<string, number> = { all: orders.length };
+  for (const p of filterPresets) {
+    if (p.filters.length === 0) continue;
+    counts[p.id] = orders.filter((o) =>
+      p.filters.every((f) => (o as Record<string, unknown>)[f.id] === f.value)).length;
+  }
+  return counts;
+}
+
 export function PresetFilters({
   activePreset,
   onPresetChange,
+  counts = {},
 }: {
   activePreset: string | null;
   onPresetChange: (presetId: string | null) => void;
+  /** Orders per tab; replaces the stat cards that used to sit above the table. */
+  counts?: Record<string, number>;
 }) {
   return (
     <Segmented
@@ -120,8 +134,8 @@ export function PresetFilters({
       value={activePreset ?? "all"}
       onChange={(v) => onPresetChange(v === "all" ? null : v)}
       options={[
-        { value: "all", label: "ყველა" },
-        ...filterPresets.map((p) => ({ value: p.id, label: p.label, title: p.description })),
+        { value: "all", label: "ყველა", count: counts.all },
+        ...filterPresets.map((p) => ({ value: p.id, label: p.label, title: p.description, count: counts[p.id] })),
       ]}
     />
   );

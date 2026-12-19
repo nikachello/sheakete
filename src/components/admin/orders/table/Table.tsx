@@ -39,9 +39,9 @@ import { Input } from "@/components/ui/input";
 import { Field, NativeSelect, CheckboxLabel } from "@/components/admin/ui/field";
 import { Pagination } from "@/components/admin/ui/pagination";
 import { cn } from "@/lib/utils";
-import { getPresetFilters, PresetFilters } from "./filter-presets";
-import { orderColumnsEnhanced, DEFAULT_HIDDEN_COLUMNS, type ColumnMeta } from "./column";
-import { exportToCSV, exportToJSON, printReport } from "./export-utils";
+import { getPresetFilters, PresetFilters, presetCounts } from "./filter-presets";
+import { orderColumnsEnhanced, DEFAULT_HIDDEN_COLUMNS, NARROW_HIDDEN_COLUMNS, type ColumnMeta } from "./column";
+import { exportToCSV, printReport } from "./export-utils";
 import { formatMoney } from "@/lib/money";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-labels";
 import { STAGE_LABELS } from "@/lib/orders/stages";
@@ -63,6 +63,8 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
     try {
       const saved = localStorage.getItem("orders-columns");
       if (saved) setColumnVisibility({ ...DEFAULT_HIDDEN_COLUMNS, ...JSON.parse(saved), type: false });
+      // No saved choice yet: on a laptop-width screen start with fewer columns.
+      else if (window.innerWidth < 1500) setColumnVisibility({ ...DEFAULT_HIDDEN_COLUMNS, ...NARROW_HIDDEN_COLUMNS });
     } catch {}
   }, []);
   const changeVisibility = (next: VisibilityState) => {
@@ -176,15 +178,6 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
     setShowExportMenu(false);
   };
 
-  const handleExportJSON = () => {
-    const filteredData = table
-      .getFilteredRowModel()
-      .rows.map((r) => r.original);
-    const timestamp = new Date().toISOString().split("T")[0];
-    exportToJSON(filteredData, `orders-${timestamp}.json`);
-    setShowExportMenu(false);
-  };
-
   const handlePrint = () => {
     const filteredData = table
       .getFilteredRowModel()
@@ -193,6 +186,7 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
     setShowExportMenu(false);
   };
 
+  const counts = useMemo(() => presetCounts(orders), [orders]);
   const filterCount = columnFilters.length;
   const visibleColumns = table.getVisibleLeafColumns().length;
   const margin = stats.totalRevenue > 0 ? ` (${((stats.totalProfit / stats.totalRevenue) * 100).toFixed(1)}%)` : "";
@@ -201,7 +195,7 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
     <div className="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white lg:min-h-0 lg:flex-1">
       {/* Views */}
       <div className="border-b border-zinc-200 px-2 py-1.5">
-        <PresetFilters activePreset={activePreset} onPresetChange={handlePresetChange} />
+        <PresetFilters activePreset={activePreset} onPresetChange={handlePresetChange} counts={counts} />
       </div>
 
       {/* Toolbar */}
@@ -259,8 +253,7 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
         <Popover open={showExportMenu} onOpenChange={setShowExportMenu} align="right"
           trigger={<><Download />ექსპორტი</>}>
           {[
-            ["CSV ფაილი", handleExportCSV],
-            ["JSON ფაილი", handleExportJSON],
+            ["Excel (CSV ფაილი)", handleExportCSV],
             ["ბეჭდვა", handlePrint],
           ].map(([label, fn]) => (
             <button key={label as string} onClick={fn as () => void}
@@ -382,7 +375,8 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
                       title={meta?.title}
                       aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined}
                       onClick={canSort ? h.column.getToggleSortingHandler() : undefined}
-                      className={cn(canSort && "cursor-pointer select-none hover:text-zinc-900", sorted && "text-zinc-900")}
+                      className={cn(canSort && "cursor-pointer select-none hover:text-zinc-900", sorted && "text-zinc-900",
+                        h.column.id === "actions" && "right-0 z-20 border-l border-zinc-200")}
                     >
                       <span className={cn("inline-flex items-center gap-1", meta?.numeric && "flex-row-reverse")}>
                         {flexRender(h.column.columnDef.header, h.getContext())}
@@ -414,7 +408,8 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
                     const meta = cell.column.columnDef.meta as ColumnMeta | undefined;
                     return (
                       <TableCell key={cell.id} numeric={meta?.numeric} stickyLeft={meta?.sticky}
-                        className={cell.column.id === "actions" ? "w-px py-0 pr-1.5" : undefined}>
+                        // Edit and history stay in view however far the table is scrolled sideways.
+                        className={cell.column.id === "actions" ? "sticky right-0 z-[5] w-px border-l border-zinc-100 py-0 pr-1.5" : undefined}>
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </TableCell>
                     );
