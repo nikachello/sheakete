@@ -142,6 +142,14 @@ export default async function FinancesPage({ searchParams }: {
             ექსპორტი (CSV)
           </a>
         </Button>}
+        {!range && <Button variant="outline" asChild>
+          <a
+            href={`/admin/finances/export?month=${monthKey(selected)}&format=xlsx`}
+            title="ერთი Excel ფაილი თვეზე: შეჯამება, ფულის მოძრაობა, შეკვეთები, კურიერის ჩარიცხვები, ხარჯები, მარაგი"
+          >
+            ბუღალტრის ფაილი (Excel)
+          </a>
+        </Button>}
         <PeriodPicker
           key={range ? range.preset ?? `${range.from}:${range.to}` : monthKey(selected)}
           months={r.months} selected={selected} range={range} today={dayInZone(now, timeZone)}
