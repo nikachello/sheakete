@@ -11,19 +11,22 @@ import { Button } from "@/components/ui/button";
 const CUSTOM = "custom";
 
 /** Month, a quick range ("last 7 days") or any two dates. Writes ?month=, ?range= or ?from=&to=. */
-export function PeriodPicker({ months, selected, range, today, path = "/admin/finances" }: {
-  months: { year: number; month: number }[];
-  selected: { year: number; month: number };
+export function PeriodPicker({ months = [], selected, range, today, oldest, path = "/admin/finances" }: {
+  /** Months that can be picked; none for a report that only knows days. */
+  months?: { year: number; month: number }[];
+  selected?: { year: number; month: number };
   /** The range being shown; null when a month is shown. */
   range: { preset: RangePreset | null; from: string; to: string } | null;
   /** Today in the shop's time zone, "YYYY-MM-DD": the last day that can be picked. */
   today: string;
+  /** The first day that can be picked, when the data does not go further back. */
+  oldest?: string;
   path?: string;
 }) {
   const router = useRouter();
-  const shown = range ? range.preset ?? CUSTOM : key(selected);
+  const shown = range ? range.preset ?? CUSTOM : selected ? key(selected) : CUSTOM;
   const [choice, setChoice] = useState(shown);
-  const [from, setFrom] = useState(range?.from ?? `${key(selected)}-01`);
+  const [from, setFrom] = useState(range?.from ?? (selected ? `${key(selected)}-01` : today));
   const [to, setTo] = useState(range?.to ?? today);
   const valid = from !== "" && to !== "" && from <= to;
 
@@ -44,8 +47,8 @@ export function PeriodPicker({ months, selected, range, today, path = "/admin/fi
     >
       {choice === CUSTOM && (
         <>
-          <Input type="date" className="w-auto" aria-label="დასაწყისი" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} />
-          <Input type="date" className="w-auto" aria-label="დასასრული" value={to} min={from} max={today} onChange={(e) => setTo(e.target.value)} />
+          <Input type="date" className="w-auto" aria-label="დასაწყისი" value={from} min={oldest} max={to || today} onChange={(e) => setFrom(e.target.value)} />
+          <Input type="date" className="w-auto" aria-label="დასასრული" value={to} min={from || oldest} max={today} onChange={(e) => setTo(e.target.value)} />
           <Button type="submit" variant="outline" disabled={!valid}>ჩვენება</Button>
         </>
       )}
@@ -54,9 +57,11 @@ export function PeriodPicker({ months, selected, range, today, path = "/admin/fi
           {RANGE_PRESETS.map((p) => <option key={p} value={p}>{PRESET_LABELS[p]}</option>)}
           <option value={CUSTOM}>თარიღების არჩევა</option>
         </optgroup>
-        <optgroup label="თვე">
-          {months.map((m) => <option key={key(m)} value={key(m)}>{monthName(m.year, m.month)}</option>)}
-        </optgroup>
+        {months.length > 0 && (
+          <optgroup label="თვე">
+            {months.map((m) => <option key={key(m)} value={key(m)}>{monthName(m.year, m.month)}</option>)}
+          </optgroup>
+        )}
       </NativeSelect>
     </form>
   );

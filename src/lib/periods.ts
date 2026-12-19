@@ -3,6 +3,7 @@
 
 import { dayRangeInZone, startOfDayInZone } from "./time";
 import { parseYearMonth, type YearMonth } from "./months";
+import { addDays } from "./ad-spend";
 
 export const RANGE_PRESETS = ["today", "yesterday", "7d", "30d", "90d"] as const;
 export type RangePreset = (typeof RANGE_PRESETS)[number];
@@ -75,6 +76,13 @@ export function rangeWindow(range: { start: Date; end: Date }, now: Date) {
   const compareStart = new Date(range.start.getTime() - length);
   const compareEnd = partial ? new Date(compareStart.getTime() + (end.getTime() - range.start.getTime())) : range.start;
   return { start: range.start, end, partial, compareStart, compareEnd };
+}
+
+/** First and last day of a preset, both included, given today's date in the shop's zone. */
+export function presetDays(preset: RangePreset, today: string): { from: string; to: string } {
+  if (preset === "today") return { from: today, to: today };
+  if (preset === "yesterday") return { from: addDays(today, -1), to: addDays(today, -1) };
+  return { from: addDays(today, -(Number.parseInt(preset, 10) - 1)), to: today };
 }
 
 /** Whole days in [start, end). */

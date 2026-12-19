@@ -54,10 +54,22 @@ test("traffic source prioritizes explicit campaigns and never retains a referrer
 test("date ranges use Tbilisi midnight rather than the host timezone", () => {
   const now = new Date("2026-11-11T21:00:00Z"); // Nov 12, 01:00 in Tbilisi.
   assert.equal(tbilisiDate(now), "2026-11-12");
-  assert.equal(reportRange("today", now).start.toISOString(), "2026-11-11T20:00:00.000Z");
-  assert.equal(reportRange("7", now).start.toISOString(), "2026-11-05T20:00:00.000Z");
-  assert.equal(reportRange("30", now).days, 30);
-  assert.equal(reportRange("invalid", now).range, "7");
+  assert.equal(reportRange({ range: "today" }, now).start.toISOString(), "2026-11-11T20:00:00.000Z");
+  assert.equal(reportRange({ range: "7d" }, now).start.toISOString(), "2026-11-05T20:00:00.000Z");
+  // Links saved before the shared picker still work.
+  assert.equal(reportRange({ range: "7" }, now).range, "7d");
+  assert.equal(reportRange({ range: "30" }, now).days, 30);
+  assert.equal(reportRange({ range: "invalid" }, now).range, "7d");
+  // A running range ends now and is compared with the same elapsed part of the stretch before.
+  const week = reportRange({ range: "7d" }, now);
+  assert.equal(week.end.toISOString(), now.toISOString());
+  assert.equal(week.compareStart.toISOString(), "2026-10-29T20:00:00.000Z");
+  assert.equal(week.compareEnd.toISOString(), "2026-11-04T21:00:00.000Z");
+  // Two dates: both days included, nothing older than what is kept.
+  const custom = reportRange({ from: "2026-11-01", to: "2026-11-03" }, now);
+  assert.deepEqual([custom.range, custom.from, custom.to, custom.days], [null, "2026-11-01", "2026-11-03", 3]);
+  assert.equal(custom.end.toISOString(), "2026-11-03T20:00:00.000Z");
+  assert.equal(reportRange({ from: "2026-01-01", to: "2026-11-03" }, now).from, "2026-08-15");
   assert.equal(conversionRate(0, 0), 0);
   assert.equal(conversionRate(2, 10), 20);
 });
