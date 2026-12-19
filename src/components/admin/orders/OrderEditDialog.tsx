@@ -11,7 +11,9 @@ import { STAGE_LABELS } from "@/lib/orders/stages";
 import type { OrderEditInput } from "@/validations/order.validation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, NativeSelect, CheckboxLabel, } from "@/components/admin/ui/field";
+import { SectionLabel } from "@/components/admin/ui/page";
+import { useConfirm } from "@/components/admin/ui/confirm";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -54,16 +56,6 @@ function initialForm(o: Order) {
   };
 }
 
-function Field({ label, children, hint, className = "" }: { label: string; children: React.ReactNode; hint?: React.ReactNode; className?: string }) {
-  return (
-    <div className={`space-y-1 ${className}`}>
-      <Label className="text-xs">{label}</Label>
-      {children}
-      {hint && <div className="text-xs text-muted-foreground">{hint}</div>}
-    </div>
-  );
-}
-
 export function OrderEditButton({ order }: { order: Order }) {
   const [open, setOpen] = useState(false);
   const [f, setF] = useState(() => initialForm(order));
@@ -71,7 +63,7 @@ export function OrderEditButton({ order }: { order: Order }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const confirm = useConfirm();
 
   const paid = order.status === "DELIVERED" || order.status === "RETURNED";
   const hasReturnFee = order.status === "REFUSED" || order.status === "RETURNED";
@@ -80,7 +72,6 @@ export function OrderEditButton({ order }: { order: Order }) {
   const openDialog = () => {
     setF(initialForm(order));
     setError("");
-    setConfirmDelete(false);
     setOpen(true);
     getCourierSetup().then(setCourier).catch(() => setCourier(null));
     getProducts().then(setProducts).catch(() => setProducts([]));
@@ -144,6 +135,18 @@ export function OrderEditButton({ order }: { order: Order }) {
   };
 
   const remove = async () => {
+    const ok = await confirm({
+      title: "შეკვეთის წაშლა?",
+      description: [
+        "შეკვეთა სამუდამოდ წაიშლება, ისტორიასთან ერთად.",
+        order.status === "CONFIRMED" ? "დაჯავშნილი მარაგი გათავისუფლდება." : "",
+        order.status === "SHIPPED" || order.status === "DELIVERED" ? "გაგზავნილი ერთეულები მარაგში დაბრუნდება." : "",
+        order.status === "RETURNED" ? "მომხმარებლის დაბრუნებული თანხის ჩანაწერიც წაიშლება." : "",
+        "გამოიყენეთ მხოლოდ შეცდომით შეყვანილ შეკვეთაზე. უარი და გაუქმება ასე არ აღირიცხება.",
+      ].filter(Boolean).join(" "),
+      confirmLabel: "წაშლა",
+    });
+    if (!ok) return;
     setBusy(true);
     setError("");
     try {
@@ -159,11 +162,11 @@ export function OrderEditButton({ order }: { order: Order }) {
 
   return (
     <>
-      <Button size="icon" variant="ghost" className="size-7" title="რედაქტირება" onClick={openDialog}>
-        <Pencil className="size-3.5" />
+      <Button size="icon-sm" variant="ghost" className="text-zinc-500" title="რედაქტირება" aria-label="რედაქტირება" onClick={openDialog}>
+        <Pencil />
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-[720px]">
           <DialogHeader>
             <DialogTitle>შეკვეთის რედაქტირება</DialogTitle>
             <DialogDescription>
@@ -171,7 +174,7 @@ export function OrderEditButton({ order }: { order: Order }) {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             <Field label="მომხმარებელი">
               <Input value={f.customerName} onChange={(e) => set("customerName", e.target.value)} />
             </Field>
@@ -192,8 +195,7 @@ export function OrderEditButton({ order }: { order: Order }) {
             </Field>
 
             <Field label="პროდუქტი">
-              <select
-                className="h-9 w-full rounded-md border bg-transparent px-2 text-sm"
+              <NativeSelect
                 value={f.productId}
                 onChange={(e) => {
                   const p = products.find((x) => x._id === e.target.value);
@@ -205,7 +207,7 @@ export function OrderEditButton({ order }: { order: Order }) {
                   <option value={f.productId}>{f.productTitle || "—"}</option>
                 )}
                 {products.map((p) => <option key={p._id} value={p._id}>{p.title}</option>)}
-              </select>
+              </NativeSelect>
             </Field>
             <Field label="კომბო / დეტალები">
               <Input value={f.comboDetails} onChange={(e) => set("comboDetails", e.target.value)} />
@@ -217,13 +219,13 @@ export function OrderEditButton({ order }: { order: Order }) {
               <Input type="number" step="0.01" value={f.expectedPrice} onChange={(e) => set("expectedPrice", e.target.value)} />
             </Field>
 
-            <div className="sm:col-span-2 border-t pt-3 text-sm font-semibold">ხარჯები</div>
+            <SectionLabel className="border-t border-zinc-200 pt-3 sm:col-span-2">ხარჯები</SectionLabel>
             <Field
               label="თვითღირებულება (1 ერთ.)"
               hint={stockCost != null && Math.abs(stockCost - num(f.productCost || "0")) > 0.001 ? (
                 <span className={num(f.productCost || "0") > 0 ? "" : "text-amber-700"}>
-                  მარაგის საშუალო: {money(stockCost)} ·{" "}
-                  <button type="button" className="underline" onClick={() => set("productCost", String(stockCost))}>გამოყენება</button>
+                  მარაგის საშუალო: {money(stockCost)}.{" "}
+                  <button type="button" className="text-zinc-900 underline underline-offset-2" onClick={() => set("productCost", String(stockCost))}>გამოყენება</button>
                 </span>
               ) : null}
             >
@@ -236,20 +238,19 @@ export function OrderEditButton({ order }: { order: Order }) {
               <div className="flex items-center gap-3">
                 <Input type="number" step="0.01" value={f.parcelWeightKg} placeholder={Number.isFinite(weight) ? String(weight) : ""}
                   onChange={(e) => set("parcelWeightKg", e.target.value)} />
-                <label className="flex items-center gap-1.5 text-sm whitespace-nowrap">
-                  <input type="checkbox" checked={f.expressDelivery} disabled={!!place && !place.expressSupported}
-                    onChange={(e) => set("expressDelivery", e.target.checked)} />
-                  ⚡ ექსპრესი
-                </label>
+                <CheckboxLabel className="whitespace-nowrap" checked={f.expressDelivery} disabled={!!place && !place.expressSupported}
+                  onChange={(e) => set("expressDelivery", e.target.checked)}>
+                  ექსპრესი
+                </CheckboxLabel>
               </div>
             </Field>
             <Field
               label="მიწოდების საფასური"
               hint={tariff ? (
                 <span className={feeDiffers ? "text-amber-700" : ""}>
-                  ტარიფით: {money(tariff.fee)} ({ZONE_LABELS[tariff.zone]}, {tariff.minKg}–{tariff.maxKg} კგ)
+                  ტარიფით: {money(tariff.fee)} ({ZONE_LABELS[tariff.zone]}, {tariff.minKg}–{tariff.maxKg} კგ).
                   {feeDiffers && (
-                    <> · <button type="button" className="underline" onClick={() => set("shippingFee", String(tariff.fee))}>გამოყენება</button></>
+                    <> <button type="button" className="text-zinc-900 underline underline-offset-2" onClick={() => set("shippingFee", String(tariff.fee))}>გამოყენება</button></>
                   )}
                 </span>
               ) : null}
@@ -258,7 +259,7 @@ export function OrderEditButton({ order }: { order: Order }) {
             </Field>
 
             {(paid || hasReturnFee) && (
-              <div className="sm:col-span-2 border-t pt-3 text-sm font-semibold">შედეგი</div>
+              <SectionLabel className="border-t border-zinc-200 pt-3 sm:col-span-2">შედეგი</SectionLabel>
             )}
             {paid && (
               <Field label="მომხმარებელმა გადაიხადა">
@@ -277,12 +278,12 @@ export function OrderEditButton({ order }: { order: Order }) {
             )}
 
             {(courier?.couriers.length ?? 0) > 1 && (
-              <Field label="კურიერი" hint={order.remittanceId ? "ანგარიშსწორებაშია — ვერ შეიცვლება" : !f.courierId ? "გაგზავნისას — ძირითადი" : null}>
-                <select className="h-9 w-full rounded-md border bg-transparent px-2 text-sm" value={f.courierId}
+              <Field label="კურიერი" hint={order.remittanceId ? "ანგარიშსწორებაშია, ვერ შეიცვლება" : !f.courierId ? "გაგზავნისას: ძირითადი" : null}>
+                <NativeSelect value={f.courierId}
                   disabled={!!order.remittanceId} onChange={(e) => set("courierId", e.target.value)}>
                   <option value="">—</option>
                   {courier!.couriers.map((c) => <option key={c.id} value={c.id}>{c.name}{c.isDefault ? " (ძირითადი)" : ""}</option>)}
-                </select>
+                </NativeSelect>
               </Field>
             )}
 
@@ -292,7 +293,7 @@ export function OrderEditButton({ order }: { order: Order }) {
           </div>
 
           {paid && Number.isFinite(net) && (
-            <div className="rounded-md bg-zinc-50 p-3 text-sm space-y-1">
+            <div className="space-y-1 rounded-lg bg-zinc-50 px-3 py-2.5 tabular-nums">
               <p>
                 კურიერი ჩარიცხავს: {money(num(f.cashCollected))} − {money(num(f.shippingFee || "0"))} − {money(num(f.additionalCosts || "0"))} ={" "}
                 <b>{money(net)}</b>
@@ -300,7 +301,7 @@ export function OrderEditButton({ order }: { order: Order }) {
               </p>
               {netChanged && order.remittanceId && (
                 <p className="text-amber-700">
-                  შეკვეთა უკვე ანგარიშსწორებაშია. ჩარიცხული თანხა არ შეიცვლება (ეს რეალური ფაქტია) — შეიცვლება მოსალოდნელი თანხა და სხვაობა.
+                  შეკვეთა უკვე ანგარიშსწორებაშია. ჩარიცხული თანხა არ შეიცვლება (ეს რეალური ფაქტია). შეიცვლება მოსალოდნელი თანხა და სხვაობა.
                 </p>
               )}
               {order.status === "RETURNED" && (
@@ -309,29 +310,12 @@ export function OrderEditButton({ order }: { order: Order }) {
             </div>
           )}
 
-          {error && <p className="text-sm text-red-600 whitespace-pre-line">{error}</p>}
-
-          {confirmDelete && (
-            <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm space-y-2">
-              <p className="font-medium text-red-800">შეკვეთა სამუდამოდ წაიშლება, ისტორიასთან ერთად.</p>
-              <p className="text-red-700">
-                {order.status === "CONFIRMED" && "დაჯავშნილი მარაგი გათავისუფლდება. "}
-                {(order.status === "SHIPPED" || order.status === "DELIVERED") && "გაგზავნილი ერთეულები მარაგში დაბრუნდება. "}
-                {order.status === "RETURNED" && "მომხმარებლის დაბრუნებული თანხის ჩანაწერიც წაიშლება. "}
-                გამოიყენეთ მხოლოდ შეცდომით შეყვანილ შეკვეთაზე — უარი/გაუქმება ასე არ აღირიცხება.
-              </p>
-              <div className="flex gap-2">
-                <Button size="sm" variant="destructive" onClick={remove} disabled={busy}>{busy ? "..." : "დიახ, წაშლა"}</Button>
-                <Button size="sm" variant="outline" onClick={() => setConfirmDelete(false)} disabled={busy}>არა</Button>
-              </div>
-            </div>
-          )}
+          {error && <p className="whitespace-pre-line text-red-700">{error}</p>}
 
           <DialogFooter className="sm:justify-between">
             <Button
-              variant="ghost"
-              className="text-red-600 hover:text-red-700 hover:bg-red-50"
-              onClick={() => setConfirmDelete(true)}
+              variant="destructive-ghost"
+              onClick={remove}
               disabled={busy || !!order.remittanceId}
               title={order.remittanceId ? "ანგარიშსწორებაში მყოფი შეკვეთა ვერ წაიშლება" : undefined}
             >
@@ -339,7 +323,7 @@ export function OrderEditButton({ order }: { order: Order }) {
             </Button>
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>გაუქმება</Button>
-              <Button onClick={submit} disabled={busy}>{busy ? "..." : "შენახვა"}</Button>
+              <Button onClick={submit} loading={busy}>შენახვა</Button>
             </div>
           </DialogFooter>
         </DialogContent>
