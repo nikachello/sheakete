@@ -10,10 +10,11 @@ import { OrderStageCell } from "@/components/admin/orders/table/OrderStageCell";
 import { OrderHistoryButton } from "@/components/admin/orders/OrderHistoryDialog";
 import { OrderEditButton } from "@/components/admin/orders/OrderEditDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatMoney } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
-const money = (n: number) => `${n.toFixed(2)} ₾`;
+const money = formatMoney;
 
 function Tile({ label, value, hint, tone = "default", href }: {
   label: string; value: string | number; hint?: string; tone?: "default" | "warn" | "ok"; href: string;
@@ -25,6 +26,17 @@ function Tile({ label, value, hint, tone = "default", href }: {
       <div className="text-2xl font-bold mt-1">{value}</div>
       {hint && <div className="text-xs text-zinc-600 mt-1">{hint}</div>}
     </a>
+  );
+}
+
+/** One "today vs an average day" figure; red when today is well below (or, for refusals, above) normal. */
+function Pulse({ label, today, avg, inverse = false }: { label: string; today: number; avg: number; inverse?: boolean }) {
+  const off = avg >= 1 && (inverse ? today > avg * 1.5 : today < avg * 0.5);
+  return (
+    <span>
+      {label}: <b className={off ? "text-red-600" : undefined}>{today}</b>{" "}
+      <span className="text-zinc-400">({avg})</span>
+    </span>
   );
 }
 
@@ -66,7 +78,7 @@ function Row({ order, meta, actions }: { order: Order; meta: React.ReactNode; ac
 export default async function TodayPage() {
   await requireAdmin();
   const [data, { timeZone }] = await Promise.all([getToday(), getSettings()]);
-  const { now, thresholds: t, calls, ship, transit, money: owes, pulse, stock } = data;
+  const { now, thresholds: t, calls, ship, transit, money: owes, pulse, stock, activity } = data;
 
   const when = (d: Date) =>
     d.toLocaleString("ka-GE", { timeZone, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -99,13 +111,39 @@ export default async function TodayPage() {
           tone={owes.overdueCount ? "warn" : "default"} />
       </div>
 
-      {/* Today so far */}
-      <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-zinc-600 bg-white border rounded-xl px-4 py-3">
-        <span>ახალი ლიდი: <b>{pulse.leadsToday}</b> <span className="text-zinc-400">(გუშინ {pulse.leadsYesterday})</span></span>
-        <span>დადასტურდა: <b>{pulse.confirmed}</b></span>
-        <span>გაიგზავნა: <b>{pulse.shipped}</b></span>
-        <span>მიტანილი: <b>{pulse.delivered}</b></span>
-        <span>უარი: <b>{pulse.refused}</b></span>
+      {/* Business stopped? The loudest thing on the screen. */}
+      {activity.quiet && (
+        <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <p className="font-semibold">
+            {activity.lastLeadAt
+              ? `ბოლო ${ageLabel(activity.lastLeadAt, now)} ახალი ლიდი არ შემოსულა`
+              : "ლიდი ჯერ არ შემოსულა"}
+          </p>
+          <p className="mt-0.5">
+            {activity.lastLeadAt && <>ბოლო ლიდი: {when(activity.lastLeadAt)}. </>}
+            {activity.lastConfirmedAt && <>ბოლო დადასტურება: {when(activity.lastConfirmedAt)}. </>}
+            შეამოწმეთ რეკლამა და საიტის ფორმა.
+          </p>
+        </div>
+      )}
+
+      {/* Today so far, against an average day of the last week */}
+      <div className="bg-white border rounded-xl px-4 py-3 text-sm text-zinc-600 space-y-2">
+        <div className="flex flex-wrap gap-x-6 gap-y-1">
+          <Pulse label="ახალი ლიდი" today={pulse.leadsToday} avg={pulse.week.leads} />
+          <Pulse label="დადასტურდა" today={pulse.confirmed} avg={pulse.week.confirmed} />
+          <Pulse label="გაიგზავნა" today={pulse.shipped} avg={pulse.week.shipped} />
+          <Pulse label="მიტანილი" today={pulse.delivered} avg={pulse.week.delivered} />
+          <Pulse label="უარი" today={pulse.refused} avg={pulse.week.refused} inverse />
+        </div>
+        <p className="text-xs text-zinc-400">
+          ფრჩხილებში: საშუალო დღეში ბოლო 7 დღეში · გუშინ {pulse.leadsYesterday} ლიდი ·{" "}
+          დადასტურების მაჩვენებელი (30 დღე):{" "}
+          <Link href="/admin/leads" className="underline">
+            {activity.confirmationRate == null ? "—" : `${activity.confirmationRate.toFixed(0)}%`}
+          </Link>{" "}
+          ({activity.confirmed30} დადასტურდა, {activity.cancelled30} გაუქმდა)
+        </p>
       </div>
 
       {/* 1. Calls */}

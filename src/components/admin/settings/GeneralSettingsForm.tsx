@@ -31,6 +31,8 @@ export function GeneralSettingsForm({ settings, municipalities }: { settings: Se
   const [shipHours, setShipHours] = useState(String(settings.shipWithinHours));
   const [transitDays, setTransitDays] = useState(String(settings.transitAlertDays));
   const [remitDays, setRemitDays] = useState(String(settings.remittanceAlertDays));
+  const [quietHours, setQuietHours] = useState(String(settings.quietLeadsHours));
+  const [restockDays, setRestockDays] = useState(String(settings.restockLeadDays));
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -49,6 +51,8 @@ export function GeneralSettingsForm({ settings, municipalities }: { settings: Se
       shipWithinHours: num(shipHours),
       transitAlertDays: num(transitDays),
       remittanceAlertDays: num(remitDays),
+      quietLeadsHours: num(quietHours),
+      restockLeadDays: num(restockDays),
     });
     setBusy(false);
     setStatus(res.success ? { ok: true, text: "შენახულია" } : { ok: false, text: res.error });
@@ -107,6 +111,12 @@ export function GeneralSettingsForm({ settings, municipalities }: { settings: Se
           </Field>
           <Field id="remitDays" label="კურიერის ჩარიცხვა დაგვიანებულია (დღის შემდეგ)">
             <Input id="remitDays" type="number" min={1} value={remitDays} onChange={(e) => setRemitDays(e.target.value)} />
+          </Field>
+          <Field id="quietHours" label="ახალი ლიდი არ შემოსულა (საათის შემდეგ)" hint="„დღეს“ ეკრანი გაფრთხილებს, თუ ამდენ საათში ერთი ლიდიც არ შემოვიდა.">
+            <Input id="quietHours" type="number" min={1} value={quietHours} onChange={(e) => setQuietHours(e.target.value)} />
+          </Field>
+          <Field id="restockDays" label="ახალი შესყიდვა ჩამოდის (დღეში)" hint="მარაგი, რომელიც ამაზე ადრე ამოიწურება, მოინიშნება შესაკვეთად.">
+            <Input id="restockDays" type="number" min={1} value={restockDays} onChange={(e) => setRestockDays(e.target.value)} />
           </Field>
 
           <div className="sm:col-span-2 flex items-center gap-3">

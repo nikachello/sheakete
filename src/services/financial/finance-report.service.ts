@@ -13,10 +13,9 @@ import { attachAdSpend, dayInZone, type WithAds } from "@/lib/ad-spend";
 import { adSpendForDays } from "@/services/ads/meta-ads.service";
 
 export type { YearMonth } from "@/lib/months";
-import { comparisonWindow, type YearMonth } from "@/lib/months";
+import { comparisonWindow, monthIndex, projectMonthEnd, sinceFirstMonth, type YearMonth } from "@/lib/months";
 export { parseYearMonth } from "@/lib/months";
 
-const monthIndex = (ym: YearMonth) => ym.year * 12 + ym.month - 1;
 
 // ── "Where is the money": what the business owns and owes right now ──
 
@@ -160,8 +159,14 @@ export interface FinanceReport {
   stockSpend: { period: number; periodByFounder: number; allTime: number; allTimeByFounder: number };
   /** Synced Meta spend of the period: total and the part on campaigns not linked to a product. */
   ads: { total: number; unassigned: number; synced: boolean };
-  /** Months the picker offers, newest first. */
+  /** Months the picker offers, newest first (from the first order on). */
   months: YearMonth[];
+  /** The month of the first order; null when there are none yet. */
+  firstMonth: YearMonth | null;
+  /** False when the comparison period is before the first order: there is nothing to compare with. */
+  comparable: boolean;
+  /** Running month only: straight-line month-end estimate at the pace so far. */
+  projection: { revenue: number; grossProfit: number; netProfit: number; orderCount: number } | null;
   timeZone: string;
 }
 
@@ -178,6 +183,9 @@ export async function getFinanceReport(requested: YearMonth | null, now = new Da
   const sel = monthRangeInZone(now, timeZone, offset);
   const prev = monthRangeInZone(now, timeZone, offset - 1);
   const win = comparisonWindow(sel, prev, now);
+
+  const firstOrder = await prisma.order.findFirst({ orderBy: { createdAt: "asc" }, select: { createdAt: true } });
+  const firstMonth = firstOrder ? yearMonthInZone(firstOrder.createdAt, timeZone) : null;
 
   const historyRanges = Array.from({ length: HISTORY_MONTHS }, (_, i) => monthRangeInZone(now, timeZone, offset - i));
 
@@ -196,10 +204,20 @@ export async function getFinanceReport(requested: YearMonth | null, now = new Da
     })),
   ]);
 
-  const months = Array.from({ length: 24 }, (_, i) => {
+  const months = sinceFirstMonth(Array.from({ length: 24 }, (_, i) => {
     const r = monthRangeInZone(now, timeZone, -i);
     return { year: r.year, month: r.month };
-  });
+  }), firstMonth);
+  const comparable = !firstMonth || monthIndex(prev) >= monthIndex(firstMonth);
+  const scale = (v: number) => projectMonthEnd(v, sel, now);
+  const projection = win.partial && scale(1) != null
+    ? {
+        revenue: scale(current.totalRevenue)!,
+        grossProfit: scale(current.grossProfit)!,
+        netProfit: scale(current.netProfit)!,
+        orderCount: Math.round(scale(current.orderCount)!),
+      }
+    : null;
 
   const paidIn = (where: Prisma.PurchasePaymentWhereInput) =>
     prisma.purchasePayment.groupBy({ by: ["payer"], where, _sum: { amount: true } });
@@ -221,7 +239,8 @@ export async function getFinanceReport(requested: YearMonth | null, now = new Da
   return {
     selected: { year: sel.year, month: sel.month, start: sel.start, end: win.end, partial: win.partial },
     comparison: { year: prev.year, month: prev.month, start: win.compareStart, end: win.compareEnd, partial: win.partial },
-    current, previous, position, expected, history, months, timeZone,
+    current, previous, position, expected, history: sinceFirstMonth(history, firstMonth), months, timeZone,
+    firstMonth, comparable, projection,
     stockSpend: {
       period: sum(periodPaid), periodByFounder: sum(periodPaid, "FOUNDER"),
       allTime: sum(allPaid), allTimeByFounder: sum(allPaid, "FOUNDER"),

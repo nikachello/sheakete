@@ -19,6 +19,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { formatMoney } from "@/lib/money";
+import { CANCEL_REASONS, OTHER_REASON } from "@/lib/orders/cancel-reasons";
 
 const formatWhen = (d: Date) =>
   d.toLocaleString("ka-GE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -96,10 +98,71 @@ function CallbackDialog({ lead, open, onOpenChange }: { lead: Lead; open: boolea
   );
 }
 
+/** Cancel with a reason, so lost leads can be counted by why they were lost. */
+function CancelDialog({ lead, open, onOpenChange }: { lead: Lead; open: boolean; onOpenChange: (v: boolean) => void }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const [other, setOther] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const reason = picked === OTHER_REASON ? other.trim() : picked;
+
+  const submit = async () => {
+    if (!reason) return;
+    setBusy(true);
+    setError("");
+    const res = await cancelLead(lead.id, reason);
+    setBusy(false);
+    if (!res.success) {
+      setError(res.error ?? "შეცდომა");
+      return;
+    }
+    setPicked(null);
+    setOther("");
+    onOpenChange(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>გაუქმება — {lead.customerName}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3">
+          <Label>რატომ უქმდება?</Label>
+          <div className="flex flex-wrap gap-2">
+            {[...CANCEL_REASONS, OTHER_REASON].map((r) => (
+              <Button
+                key={r}
+                type="button"
+                size="sm"
+                variant={picked === r ? "default" : "outline"}
+                onClick={() => setPicked(r)}
+              >
+                {r}
+              </Button>
+            ))}
+          </div>
+          {picked === OTHER_REASON && (
+            <Input value={other} onChange={(e) => setOther(e.target.value)} placeholder="მიზეზი" maxLength={200} autoFocus />
+          )}
+          {error && <p className="text-sm text-red-600">{error}</p>}
+        </div>
+        <DialogFooter>
+          <Button variant="destructive" onClick={submit} disabled={busy || !reason}>
+            {busy ? "..." : "გაუქმება"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** Call outcomes for one lead. Also used on the Today screen. */
 export function LeadActions({ lead }: { lead: Lead }) {
   const [convertDialogOpen, setConvertDialogOpen] = useState(false);
   const [callbackOpen, setCallbackOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
 
   const [busy, setBusy] = useState(false);
 
@@ -116,12 +179,6 @@ export function LeadActions({ lead }: { lead: Lead }) {
   };
 
   const handleNoAnswer = () => run(() => markAsNoAnswer(lead.id));
-
-  const handleCancel = () => {
-    if (confirm("დარწმუნებული ხართ რომ გსურთ ლიდის გაუქმება?")) {
-      return run(() => cancelLead(lead.id));
-    }
-  };
 
   if (lead.status === "CONFIRMED" || lead.status === "CANCELLED") {
     return <span className="text-sm text-muted-foreground">-</span>;
@@ -150,11 +207,12 @@ export function LeadActions({ lead }: { lead: Lead }) {
         გადარეკვა
       </Button>
 
-      <Button size="sm" variant="destructive" onClick={handleCancel}>
+      <Button size="sm" variant="destructive" onClick={() => setCancelOpen(true)} aria-label="გაუქმება" title="გაუქმება">
         <X className="w-4 h-4" />
       </Button>
 
       <CallbackDialog lead={lead} open={callbackOpen} onOpenChange={setCallbackOpen} />
+      <CancelDialog lead={lead} open={cancelOpen} onOpenChange={setCancelOpen} />
 
       <OrderFormDialog
         open={convertDialogOpen}
@@ -201,6 +259,17 @@ export const leadColumns: ColumnDef<Lead>[] = [
       </a>
     ),
   },
+  // Status and the call buttons come right after the phone: callers act on them first.
+  {
+    accessorKey: "status",
+    header: "სტატუსი",
+    cell: ({ row }) => <StatusBadge lead={row.original} />,
+  },
+  {
+    id: "actions",
+    header: "ქმედებები",
+    cell: ({ row }) => <LeadActions lead={row.original} />,
+  },
   {
     accessorKey: "productTitle",
     header: "პროდუქტი",
@@ -219,7 +288,7 @@ export const leadColumns: ColumnDef<Lead>[] = [
     cell: ({ row }) => {
       const price = row.getValue("expectedPrice") as number | null;
       return price ? (
-        <span className="font-medium">{price} ₾</span>
+        <span className="font-medium">{formatMoney(price)}</span>
       ) : (
         <span className="text-sm text-muted-foreground">-</span>
       );
@@ -234,11 +303,6 @@ export const leadColumns: ColumnDef<Lead>[] = [
     },
   },
   {
-    accessorKey: "status",
-    header: "სტატუსი",
-    cell: ({ row }) => <StatusBadge lead={row.original} />,
-  },
-  {
     accessorKey: "createdAt",
     header: "თარიღი",
     cell: ({ row }) => {
@@ -249,10 +313,5 @@ export const leadColumns: ColumnDef<Lead>[] = [
         </span>
       );
     },
-  },
-  {
-    id: "actions",
-    header: "ქმედებები",
-    cell: ({ row }) => <LeadActions lead={row.original} />,
   },
 ];

@@ -5,6 +5,9 @@ import { Trash2 } from "lucide-react";
 import type { Expense } from "@prisma-client";
 import { deleteExpense } from "@/actions/admin/expenses-actions";
 import { Button } from "@/components/ui/button";
+import { formatMoney } from "@/lib/money";
+import { monthName } from "@/lib/months";
+import { expenseTypeLabel } from "@/lib/expense-labels";
 
 function ExpenseRow({ expense }: { expense: Expense }) {
   const [confirming, setConfirming] = useState(false);
@@ -33,6 +36,8 @@ function ExpenseRow({ expense }: { expense: Expense }) {
       <div className="flex flex-col min-w-0">
         <span className="font-medium">{expense.description}</span>
         <span className="text-xs text-gray-500">
+          {monthName(expense.year, expense.month)} · {expenseTypeLabel(expense.type)}
+          {" · "}
           {automatic ? "ავტომატური · Meta" : expense.reference || "—"}
           {" · "}
           {expense.paidFromBank ? "კომპანიის ბანკიდან" : "დამფუძნებელმა გადაიხადა"}
@@ -42,9 +47,9 @@ function ExpenseRow({ expense }: { expense: Expense }) {
 
       <div className="flex items-center gap-2 shrink-0">
         {expense.isVirtual && (
-          <span className="text-xs px-1 py-0.5 bg-gray-200 rounded">Included in product price</span>
+          <span className="text-xs px-1 py-0.5 bg-gray-200 rounded">შედის პროდუქტის ფასში</span>
         )}
-        <span className="font-bold">₾{expense.amount.toFixed(2)}</span>
+        <span className="font-bold">{formatMoney(expense.amount)}</span>
         {!automatic &&
           (confirming ? (
             <>

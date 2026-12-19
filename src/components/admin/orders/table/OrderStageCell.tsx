@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { formatMoney } from "@/lib/money";
 
 type StageOrder = Pick<
   Order,
@@ -22,7 +23,7 @@ type StageOrder = Pick<
   | "expectedPrice" | "cashCollected" | "shippingFee" | "remittanceId"
 >;
 
-const money = (n: number) => `${n.toFixed(2)} ₾`;
+const money = formatMoney;
 
 export function StageBadge({ order }: { order: Pick<Order, "status" | "quantity" | "deliveredQuantity"> }) {
   const partial = order.status === "DELIVERED" && order.deliveredQuantity != null;

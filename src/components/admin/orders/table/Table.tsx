@@ -32,6 +32,9 @@ import {
 import { getPresetFilters, PresetFilters } from "./filter-presets";
 import { orderColumnsEnhanced } from "./column";
 import { exportToCSV, exportToJSON, printReport } from "./export-utils";
+import { formatMoney } from "@/lib/money";
+import { PAYMENT_LABELS } from "@/lib/orders/payment-labels";
+import { STAGE_LABELS } from "@/lib/orders/stages";
 
 type DateRangeFilter = [Date | undefined, Date | undefined];
 
@@ -193,13 +196,13 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
         <div className="bg-white border border-gray-200 rounded-lg p-5">
           <div className="text-sm text-gray-500 mb-1">შემოსავალი</div>
           <div className="text-3xl font-semibold text-gray-900">
-            {stats.totalRevenue.toFixed(0)} ₾
+            {formatMoney(stats.totalRevenue)}
           </div>
         </div>
         <div className="bg-white border border-gray-200 rounded-lg p-5">
           <div className="text-sm text-gray-500 mb-1">მოგება</div>
           <div className="text-3xl font-semibold text-gray-900">
-            {stats.totalProfit.toFixed(0)} ₾
+            {formatMoney(stats.totalProfit)}
           </div>
           <div className="text-xs text-gray-500 mt-1">
             {stats.totalRevenue > 0
@@ -210,7 +213,7 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
         <div className="bg-white border border-gray-200 rounded-lg p-5">
           <div className="text-sm text-gray-500 mb-1">საშუალო</div>
           <div className="text-3xl font-semibold text-gray-900">
-            {stats.averageOrderValue.toFixed(0)} ₾
+            {formatMoney(stats.averageOrderValue)}
           </div>
         </div>
       </div>
@@ -360,7 +363,7 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
                   <option value="">ყველა</option>
                   {uniqueStatuses.map((status) => (
                     <option key={status} value={status}>
-                      {status}
+                      {STAGE_LABELS[status] ?? status}
                     </option>
                   ))}
                 </select>
@@ -387,7 +390,7 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
                   <option value="">ყველა</option>
                   {uniquePaymentStatuses.map((status) => (
                     <option key={status} value={status}>
-                      {status}
+                      {PAYMENT_LABELS[status] ?? status}
                     </option>
                   ))}
                 </select>

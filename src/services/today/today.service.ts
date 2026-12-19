@@ -12,6 +12,8 @@ import { getSettings } from "@/services/settings/settings.service";
 import { courierAccounts } from "@/services/couriers/settlement.service";
 import { stockManager } from "@/services/inventory/stock-manager.service";
 import type { StockAlert } from "@/types/stock.types";
+import { dailyAverage, isQuiet } from "@/lib/lead-pulse";
+import { getLeadOutcomes } from "@/services/leads/lead-outcomes.service";
 
 const LIST_LIMIT = 100;
 
@@ -91,6 +93,28 @@ export async function getToday(now = new Date()) {
   ]);
   const moved = (s: OrderStatus) => movesToday.find((m) => m.toStatus === s)?._count._all ?? 0;
 
+  // "Is today normal?": the last 7 full days before today, and when the last
+  // lead and confirmation happened, so a stopped business doesn't look quiet.
+  const weekBefore = { gte: dayRangeInZone(now, settings.timeZone, -7).start, lt: today.start };
+  const [leadsWeek, movesWeek, lastLead, lastConfirmed, outcomes] = await Promise.all([
+    prisma.order.count({ where: { ...incoming, createdAt: weekBefore } }),
+    prisma.orderEvent.groupBy({
+      by: ["toStatus"],
+      where: { kind: "STAGE_CHANGED", createdAt: weekBefore },
+      _count: { _all: true },
+    }),
+    prisma.order.findFirst({ where: incoming, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
+    prisma.orderEvent.findFirst({
+      where: { kind: "STAGE_CHANGED", toStatus: OrderStatus.CONFIRMED },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
+    }),
+    getLeadOutcomes(30, now),
+  ]);
+  const movedWeek = (s: OrderStatus) =>
+    dailyAverage(movesWeek.find((m) => m.toStatus === s)?._count._all ?? 0, 7);
+  const lastLeadAt = lastLead?.createdAt ?? null;
+
   return {
     now,
     thresholds: t,
@@ -122,6 +146,23 @@ export async function getToday(now = new Date()) {
       shipped: moved(OrderStatus.SHIPPED),
       delivered: moved(OrderStatus.DELIVERED),
       refused: moved(OrderStatus.REFUSED),
+      // Per-day averages over the 7 days before today.
+      week: {
+        leads: dailyAverage(leadsWeek, 7),
+        confirmed: movedWeek(OrderStatus.CONFIRMED),
+        shipped: movedWeek(OrderStatus.SHIPPED),
+        delivered: movedWeek(OrderStatus.DELIVERED),
+        refused: movedWeek(OrderStatus.REFUSED),
+      },
+    },
+    activity: {
+      lastLeadAt,
+      lastConfirmedAt: lastConfirmed?.createdAt ?? null,
+      quiet: isQuiet(lastLeadAt, now, settings.quietLeadsHours),
+      quietLeadsHours: settings.quietLeadsHours,
+      confirmationRate: outcomes.rate,
+      confirmed30: outcomes.confirmed,
+      cancelled30: outcomes.cancelled,
     },
     stock: stock.filter((a) => a.severity !== "INFO"),
   };

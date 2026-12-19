@@ -85,8 +85,13 @@ function fakeDb(order: Partial<Order>, stock: Partial<StockRow> | null) {
         return state.stock;
       },
     },
-    $executeRaw: async (_strings: TemplateStringsArray, delta: number) => {
+    $executeRaw: async (strings: TemplateStringsArray, delta: number) => {
       const s = state.stock!;
+      if (strings.join("?").includes("GREATEST")) {
+        // Release: never below zero.
+        s.quantityReserved = Math.max(0, s.quantityReserved - delta);
+        return 1;
+      }
       if (s.quantityOnHand - s.quantityReserved < delta) return 0;
       s.quantityReserved += delta;
       return 1;
@@ -393,4 +398,14 @@ test("untracked products keep a zero cost", async () => {
   const { state, tx } = fakeDb({ productCost: 0 }, null);
   await changeStage(tx, "o1", { to: "CONFIRMED" });
   assert.equal(state.order.productCost, 0);
+});
+
+test("releasing a reservation the counter never held does not go below zero", async () => {
+  const { state, tx } = fakeDb({}, {});
+  await changeStage(tx, "o1", { to: "CONFIRMED" });
+  // The counter drifted (e.g. reset while the order was confirmed).
+  state.stock!.quantityReserved = 0;
+  await changeStage(tx, "o1", { to: "SHIPPED" });
+  assert.equal(state.stock!.quantityReserved, 0);
+  assert.equal(state.stock!.quantityOnHand, 7);
 });

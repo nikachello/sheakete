@@ -6,8 +6,11 @@ import { OrderHistoryButton } from "../OrderHistoryDialog";
 import { OrderEditButton } from "../OrderEditDialog";
 import {
   Order,
+  OrderStatus,
   PaymentStatus,
 } from "@prisma-client";
+import { formatMoney } from "@/lib/money";
+import { PAYMENT_LABELS } from "@/lib/orders/payment-labels";
 
 type EnrichedOrder = Order & {
   profit: number;
@@ -31,19 +34,25 @@ const dateRangeFilter: FilterFn<EnrichedOrder> = (
 };
 
 // Minimal payment status badge
-const PaymentStatusBadge = ({ status }: { status: PaymentStatus }) => {
+/** Refused or cancelled orders were never paid: nothing is waiting to be collected. */
+const NOTHING_TO_COLLECT: readonly OrderStatus[] = ["REFUSED", "CANCELLED"];
+
+const PaymentStatusBadge = ({ status, orderStatus }: { status: PaymentStatus; orderStatus: OrderStatus }) => {
   const styles: Record<PaymentStatus, string> = {
     AWAITING_COLLECTION: "bg-yellow-50 text-yellow-700 border-yellow-200",
     COLLECTED: "bg-green-50 text-green-700 border-green-200",
     REFUNDED: "bg-red-50 text-red-700 border-red-200",
     SETTLED: "bg-blue-50 text-blue-700 border-blue-200",
   };
+  const none = status === "AWAITING_COLLECTION" && NOTHING_TO_COLLECT.includes(orderStatus);
 
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium border ${styles[status]}`}
+      className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium border ${
+        none ? "bg-gray-50 text-gray-500 border-gray-200" : styles[status]
+      }`}
     >
-      {status}
+      {none ? "ასაღები არაა" : PAYMENT_LABELS[status]}
     </span>
   );
 };
@@ -172,7 +181,7 @@ export const orderColumnsEnhanced = [
 
   columnHelper.accessor("paymentStatus", {
     header: "გადახდა",
-    cell: (info) => <PaymentStatusBadge status={info.getValue()} />,
+    cell: (info) => <PaymentStatusBadge status={info.getValue()} orderStatus={info.row.original.status} />,
     enableColumnFilter: true,
     enableSorting: true,
     size: 150,
@@ -188,7 +197,7 @@ export const orderColumnsEnhanced = [
             : "bg-gray-50 text-gray-700 border-gray-200"
         }`}
       >
-        {info.getValue()}
+        {info.getValue() === "ORDER" ? "შეკვეთა" : "ლიდი"}
       </span>
     ),
     enableColumnFilter: true,
@@ -200,7 +209,7 @@ export const orderColumnsEnhanced = [
     header: "მოსალოდნელი ფასი",
     cell: (info) => (
       <span className="text-sm font-medium text-gray-900">
-        {info.getValue().toFixed(2)} ₾
+        {formatMoney(info.getValue())}
       </span>
     ),
     enableSorting: true,
@@ -215,7 +224,7 @@ export const orderColumnsEnhanced = [
         <span
           className={`text-sm font-medium ${value > 0 ? "text-gray-900" : "text-gray-400"}`}
         >
-          {value.toFixed(2)} ₾
+          {formatMoney(value)}
         </span>
       );
     },
@@ -227,7 +236,7 @@ export const orderColumnsEnhanced = [
     header: "პროდუქტის ღირებულება (ერთეული)",
     cell: (info) => (
       <span className="text-sm text-gray-900">
-        {info.getValue().toFixed(2)} ₾
+        {formatMoney(info.getValue())}
       </span>
     ),
     enableSorting: true,
@@ -238,7 +247,7 @@ export const orderColumnsEnhanced = [
     header: "მიწოდება",
     cell: (info) => (
       <span className="text-sm text-gray-900">
-        {info.getValue().toFixed(2)} ₾
+        {formatMoney(info.getValue())}
       </span>
     ),
     enableSorting: true,
@@ -259,7 +268,7 @@ export const orderColumnsEnhanced = [
           <div
             className={`font-semibold ${profit > 0 ? "text-gray-900" : "text-red-600"}`}
           >
-            {profit.toFixed(2)} ₾
+            {formatMoney(profit)}
           </div>
           {row.revenue > 0 && (
             <div className="text-xs text-gray-500">{margin.toFixed(1)}%</div>
@@ -278,7 +287,7 @@ export const orderColumnsEnhanced = [
       const value = info.getValue();
       return (
         <span className="text-sm text-gray-900">
-          {value ? `${value.toFixed(2)} ₾` : "-"}
+          {value ? `${formatMoney(value)}` : "-"}
         </span>
       );
     },
@@ -292,7 +301,7 @@ export const orderColumnsEnhanced = [
       const value = info.getValue();
       return (
         <span className="text-sm text-gray-900">
-          {value ? `${value.toFixed(2)} ₾` : "-"}
+          {value ? `${formatMoney(value)}` : "-"}
         </span>
       );
     },
@@ -306,7 +315,7 @@ export const orderColumnsEnhanced = [
       const value = info.getValue();
       return (
         <span className="text-sm text-gray-900">
-          {value > 0 ? `${value.toFixed(2)} ₾` : "-"}
+          {value > 0 ? `${formatMoney(value)}` : "-"}
         </span>
       );
     },

@@ -21,12 +21,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { formatMoney } from "@/lib/money";
 
 type Product = { _id: string; title: string };
 
 const str = (v: number | string | null | undefined) => (v == null ? "" : String(v));
 const num = (s: string) => Number(s.trim().replace(",", "."));
-const money = (n: number) => `${n.toFixed(2)} ₾`;
+const money = formatMoney;
 
 /** Form state: every editable field as the string the input shows. */
 function initialForm(o: Order) {

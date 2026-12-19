@@ -10,7 +10,7 @@ import {
   SortingState,
   PaginationState,
 } from "@tanstack/react-table";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Lead } from "@/types/leads";
 import { leadColumns } from "./columns";
 import {
@@ -26,16 +26,33 @@ interface Props {
   leads: Lead[];
 }
 
+// The list opens on leads still to be called; finished ones are one click away.
+const VIEWS = {
+  open: { label: "დასარეკი", statuses: ["PENDING", "NO_ANSWER", "CALLBACK"] },
+  cancelled: { label: "გაუქმებული", statuses: ["CANCELLED"] },
+  all: { label: "ყველა", statuses: null },
+} as const;
+type View = keyof typeof VIEWS;
+
 export function LeadsTable({ leads }: Props) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
+  const [view, setView] = useState<View>("open");
+  const shown = useMemo(() => {
+    const allowed = VIEWS[view].statuses as readonly string[] | null;
+    return allowed ? leads.filter((l) => allowed.includes(l.status)) : leads;
+  }, [leads, view]);
+  const countFor = (v: View) => {
+    const st = VIEWS[v].statuses as readonly string[] | null;
+    return st ? leads.filter((l) => st.includes(l.status)).length : leads.length;
+  };
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: 10,
   });
 
   const table = useReactTable({
-    data: leads,
+    data: shown,
     columns: leadColumns,
     state: { sorting, globalFilter, pagination },
     onSortingChange: setSorting,
@@ -60,7 +77,21 @@ export function LeadsTable({ leads }: Props) {
           </p>
         </div>
 
-        <div className="mt-2 sm:mt-0">
+        <div className="mt-2 sm:mt-0 flex flex-wrap items-center gap-2">
+          <div className="flex gap-1" role="tablist" aria-label="ლიდების ფილტრი">
+            {(Object.keys(VIEWS) as View[]).map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="tab"
+                aria-selected={view === v}
+                onClick={() => { setView(v); setPagination((p) => ({ ...p, pageIndex: 0 })); }}
+                className={`rounded-full border px-3 py-1.5 text-xs sm:text-sm ${view === v ? "border-zinc-900 bg-zinc-900 text-white" : "bg-white"}`}
+              >
+                {VIEWS[v].label} ({countFor(v)})
+              </button>
+            ))}
+          </div>
           <input
             type="text"
             placeholder="ძიება..."

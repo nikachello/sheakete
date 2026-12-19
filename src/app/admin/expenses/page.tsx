@@ -17,6 +17,8 @@ import { PayOwnerDialog } from "@/components/admin/expenses/PayOwnerDialog";
 
 import { getSettings } from "@/services/settings/settings.service";
 import { yearMonthInZone } from "@/lib/time";
+import { formatMoney } from "@/lib/money";
+import { expenseTypeLabel } from "@/lib/expense-labels";
 
 export const dynamic = "force-dynamic";
 
@@ -64,7 +66,7 @@ export default async function ExpensesPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
-              ₾{stats.data.totalAmount.toFixed(2)}
+              {formatMoney(stats.data.totalAmount)}
             </div>
             <div className="text-sm text-gray-600">
               {stats.data.count} ხარჯი
@@ -78,7 +80,7 @@ export default async function ExpensesPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
-              ₾{stats.data.marketingAmount.toFixed(2)}
+              {formatMoney(stats.data.marketingAmount)}
             </div>
             <div className="text-sm text-gray-600">
               {stats.data.totalAmount > 0
@@ -100,6 +102,7 @@ export default async function ExpensesPage() {
             <div className="text-2xl font-bold">
               ₾
               {stats.data.operatingAmount.toFixed(2)}
+              {formatMoney(stats.data.totalAmount - stats.data.marketingAmount)}
             </div>
             <div className="text-sm text-gray-600">
               ქირა, ხელფასი, პროგრამები
@@ -116,10 +119,7 @@ export default async function ExpensesPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
-              ₾
-              {founderLoan.success
-                ? founderLoan.data.currentBalance.toFixed(2)
-                : "0.00"}
+              {formatMoney(founderLoan.success ? founderLoan.data.currentBalance : 0)}
             </div>
           </CardContent>
         </Card>
@@ -133,7 +133,7 @@ export default async function ExpensesPage() {
             <div className="space-y-2 mt-2">
               <div>
                 ვალი:{" "}
-                <strong>₾{founderLoan.data.currentBalance.toFixed(2)}</strong>
+                <strong>{formatMoney(founderLoan.data.currentBalance)}</strong>
               </div>
               <div className="mt-4">
                 <PayOwnerDialog />
@@ -160,14 +160,14 @@ export default async function ExpensesPage() {
                     <div className="flex items-center gap-3">
                       <div className="w-3 h-3 rounded-full bg-blue-600"></div>
                       <div>
-                        <div className="font-medium">{item.category}</div>
+                        <div className="font-medium">{expenseTypeLabel(item.category)}</div>
                         <div className="text-sm text-gray-600">
                           {item.count} ხარჯი
                         </div>
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="font-bold">₾{item.amount.toFixed(2)}</div>
+                      <div className="font-bold">{formatMoney(item.amount)}</div>
                       <div className="text-sm text-gray-600">
                         {item.percentage.toFixed(1)}%
                       </div>

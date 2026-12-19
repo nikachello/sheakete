@@ -12,8 +12,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
+import { formatMoney } from "@/lib/money";
 
-const money = (n: number) => `${n.toFixed(2)} ₾`;
+const money = formatMoney;
 const date = (d: Date | string) => new Date(d).toLocaleDateString("ka-GE");
 const num = (s: string) => Number(s.trim().replace(",", "."));
 

@@ -32,3 +32,23 @@ export function comparisonWindow(
     : previous.end;
   return { start: selected.start, end, partial, compareStart: previous.start, compareEnd };
 }
+
+/** Months since year 0: lets months be compared and counted. */
+export const monthIndex = (ym: YearMonth) => ym.year * 12 + ym.month - 1;
+
+/** Keep only months from the shop's first month on (no rows of zeros before it started). */
+export function sinceFirstMonth<T extends YearMonth>(months: T[], first: YearMonth | null): T[] {
+  if (!first) return months;
+  return months.filter((m) => monthIndex(m) >= monthIndex(first));
+}
+
+/**
+ * Straight-line month-end estimate for a running month: the value so far
+ * scaled to the whole month. Null before a full day has passed.
+ */
+export function projectMonthEnd(soFar: number, month: { start: Date; end: Date }, now: Date): number | null {
+  const elapsed = now.getTime() - month.start.getTime();
+  const total = month.end.getTime() - month.start.getTime();
+  if (elapsed < 24 * 3_600_000 || elapsed >= total) return null;
+  return (soFar * total) / elapsed;
+}

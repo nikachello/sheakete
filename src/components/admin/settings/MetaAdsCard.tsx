@@ -10,8 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { monthName } from "@/lib/months";
 import type { AdCampaignRow, AdSyncStatus } from "@/services/ads/meta-ads.service";
+import { formatMoney } from "@/lib/money";
 
-const money = (n: number) => `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₾`;
+const money = formatMoney;
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("ka-GE") : "—");
 
 type Msg = { ok: boolean; text: string } | null;

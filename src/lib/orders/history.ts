@@ -67,4 +67,5 @@ export interface OrderEventData {
   followUpAt?: string;     // ISO; formatted in the viewer's timezone
   remittanceId?: string;
   amount?: number;
+  reason?: string;         // cancel reason, as picked or typed
 }

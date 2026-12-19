@@ -4,12 +4,19 @@ import { getFinanceReport, parseYearMonth } from "@/services/financial/finance-r
 import { MonthPicker } from "@/components/admin/finances/MonthPicker";
 import { monthKey, monthName } from "@/lib/months";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { MonthlyTrend } from "@/components/admin/finances/MonthlyTrend";
+import { formatMoney } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
-const money = (n: number) => `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₾`;
+const money = formatMoney;
 const pct = (n: number | null) => (n == null ? "—" : `${n.toFixed(1)}%`);
 const change = (cur: number, prev: number) => (prev === 0 ? null : ((cur - prev) / Math.abs(prev)) * 100);
+
+/** The comparison period with every number zeroed, for when there is nothing to compare with. */
+function blankPeriod<T extends object>(period: T): T {
+  return Object.fromEntries(Object.entries(period).map(([k, v]) => [k, typeof v === "number" ? 0 : v])) as T;
+}
 
 function Delta({ cur, prev, inverse = false }: { cur: number; prev: number; inverse?: boolean }) {
   const c = change(cur, prev);
@@ -52,11 +59,14 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
   await requireAdmin();
   const { month } = await searchParams;
   const r = await getFinanceReport(parseYearMonth(month));
-  const { current: c, previous: p, position: pos, expected: exp, selected, comparison } = r;
+  const { current: c, position: pos, expected: exp, selected, comparison, comparable, projection } = r;
+  // Before the first order there is nothing to compare with: show "—", not zeros.
+  const p = comparable ? r.previous : blankPeriod(r.previous);
   const partial = selected.partial;
   const day = (d: Date) => d.toLocaleDateString("ka-GE", { timeZone: r.timeZone, day: "numeric", month: "short" });
   // In a running month expenses are booked per month, so only order results compare fairly.
-  const cmp = (n: number) => (partial ? null : n);
+  const cmp = (n: number) => (partial || !comparable ? null : n);
+  const prevOf = (n: number) => (comparable ? n : null);
 
   return (
     <div className="max-w-7xl mx-auto px-4 pb-10 space-y-6">
@@ -65,8 +75,8 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
           <h1 className="text-3xl font-bold">ფინანსები</h1>
           <p className="text-sm text-zinc-500 mt-1">
             {partial
-              ? <>{day(selected.start)} – {day(new Date(selected.end.getTime() - 1))} (მიმდინარე), შედარება: {day(comparison.start)} – {day(new Date(comparison.end.getTime() - 1))}</>
-              : <>{monthName(selected.year, selected.month)}, შედარება: {monthName(comparison.year, comparison.month)}</>}
+              ? <>{day(selected.start)} – {day(new Date(selected.end.getTime() - 1))} (მიმდინარე){comparable && <>, შედარება: {day(comparison.start)} – {day(new Date(comparison.end.getTime() - 1))}</>}</>
+              : <>{monthName(selected.year, selected.month)}{comparable && <>, შედარება: {monthName(comparison.year, comparison.month)}</>}</>}
           </p>
         </div>
         <MonthPicker months={r.months} selected={selected} />
@@ -84,6 +94,14 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
           <Delta cur={c.orderCount} prev={p.orderCount} />
         </Kpi>
       </div>
+
+      {projection && (
+        <p className="text-sm text-zinc-600 bg-white border rounded-xl px-4 py-3">
+          ამ ტემპით თვის ბოლოს დაახლოებით: შემოსავალი <b>{money(projection.revenue)}</b> · მოგება რეკლამამდე{" "}
+          <b>{money(projection.grossProfit)}</b> · წმინდა მოგება <b>{money(projection.netProfit)}</b> · ~{projection.orderCount} მიტანილი შეკვეთა.{" "}
+          <span className="text-zinc-400">უბრალო პროგნოზია: თვის დარჩენილ დღეებს იგივე ტემპით ითვლის.</span>
+        </p>
+      )}
 
       {/* Cash-on-delivery health */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -119,18 +137,18 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
                 <tr><th /><th className="text-right pr-3 font-normal">ახლა</th><th className="text-right font-normal">შედარება</th></tr>
               </thead>
               <tbody>
-                <Line label="შემოსავალი" cur={c.totalRevenue} prev={p.totalRevenue} />
-                <Line label="პროდუქტის თვითღირებულება" cur={c.productCosts} prev={p.productCosts} sign={-1} />
-                <Line label="კურიერის საფასური" cur={c.deliveryCosts} prev={p.deliveryCosts} sign={-1} />
+                <Line label="შემოსავალი" cur={c.totalRevenue} prev={prevOf(p.totalRevenue)} />
+                <Line label="პროდუქტის თვითღირებულება" cur={c.productCosts} prev={prevOf(p.productCosts)} sign={-1} />
+                <Line label="კურიერის საფასური" cur={c.deliveryCosts} prev={prevOf(p.deliveryCosts)} sign={-1} />
                 {(c.extraCosts > 0 || p.extraCosts > 0) && (
-                  <Line label="დამატებითი ხარჯები შეკვეთებზე" cur={c.extraCosts} prev={p.extraCosts} sign={-1} />
+                  <Line label="დამატებითი ხარჯები შეკვეთებზე" cur={c.extraCosts} prev={prevOf(p.extraCosts)} sign={-1} />
                 )}
-                <Line label="დაბრუნებული ამანათები" note={`(${c.failedDeliveryCount})`} cur={c.failedDeliveryCosts} prev={p.failedDeliveryCosts} sign={-1} />
-                <Line label="მოგება რეკლამამდე" cur={c.grossProfit} prev={p.grossProfit} strong />
+                <Line label="დაბრუნებული ამანათები" note={`(${c.failedDeliveryCount})`} cur={c.failedDeliveryCosts} prev={prevOf(p.failedDeliveryCosts)} sign={-1} />
+                <Line label="მოგება რეკლამამდე" cur={c.grossProfit} prev={prevOf(p.grossProfit)} strong />
                 <Line label="მარკეტინგი" cur={c.marketingExpenses} prev={cmp(p.marketingExpenses)} sign={-1} />
                 <Line label="საოპერაციო ხარჯები" cur={c.operatingExpenses} prev={cmp(p.operatingExpenses)} sign={-1} />
                 {c.turnoverTaxRate > 0 && (
-                  <Line label={`ბრუნვის გადასახადი (${c.turnoverTaxRate}%)`} cur={c.turnoverTax} prev={p.turnoverTax} sign={-1} />
+                  <Line label={`ბრუნვის გადასახადი (${c.turnoverTaxRate}%)`} cur={c.turnoverTax} prev={prevOf(p.turnoverTax)} sign={-1} />
                 )}
                 <Line label="წმინდა მოგება" cur={c.netProfit} prev={cmp(p.netProfit)} strong />
               </tbody>
@@ -327,8 +345,9 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
 
       {/* History */}
       <Card>
-        <CardHeader><CardTitle>ბოლო 12 თვე</CardTitle></CardHeader>
-        <CardContent className="overflow-x-auto">
+        <CardHeader><CardTitle>თვეების მიხედვით</CardTitle></CardHeader>
+        <CardContent className="overflow-x-auto space-y-4">
+          <MonthlyTrend rows={[...r.history].reverse()} />
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-zinc-500">
               <tr>

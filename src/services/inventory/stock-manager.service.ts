@@ -1,7 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import { StockRepository } from "@/repositories/stock.repository";
 import { StockAlert } from "@/types/stock.types";
-import { $Enums, Prisma, StockMovementType } from "@prisma-client";
+import { $Enums, OrderStatus, Prisma, StockMovementType } from "@prisma-client";
+import { availableUnits, daysUntilStockout, stockSeverity } from "@/lib/stock";
+import { getSettings } from "@/services/settings/settings.service";
+
+/** At or below this many units on the shelf a product is always listed. */
+const LOW_STOCK_UNITS = 10;
 
 type TransactionClient = Prisma.TransactionClient;
 
@@ -14,39 +19,76 @@ export class StockManagerService {
   // purchases, adjustments and stock analytics.
 
   /**
-   * Get low stock alerts with context
+   * Products that will run out before a new purchase could arrive, plus any
+   * with 10 or fewer units on the shelf. Most urgent first.
    */
   async getLowStockAlerts(): Promise<StockAlert[]> {
-    const stocks = await this.stockRepo.findLowStock();
+    const [stocks, { restockLeadDays }] = await Promise.all([
+      prisma.stock.findMany(),
+      getSettings(),
+    ]);
 
     const alerts = await Promise.all(
       stocks.map(async (stock) => {
         const velocity = await this.calculateSalesVelocity(stock.productId);
-        const available =
-          (stock.quantityOnHand || 0) - (stock.quantityReserved || 0);
-        const daysUntilStockout =
-          velocity > 0 ? available / velocity : Infinity;
+        const available = availableUnits(stock);
+        const daysLeft = daysUntilStockout(available, velocity);
 
         return {
           productId: stock.productId,
           productTitle: stock.productTitle,
           quantityOnHand: stock.quantityOnHand || 0,
-          quantityReserved: stock.quantityReserved || 0,
+          quantityReserved: Math.max(0, stock.quantityReserved || 0),
           quantityAvailable: available,
           reorderPoint: stock.reorderPoint,
           dailySalesVelocity: velocity,
-          daysUntilStockout,
-          severity:
-            daysUntilStockout < 1
-              ? ("CRITICAL" as const)
-              : daysUntilStockout < 3
-                ? ("WARNING" as const)
-                : ("INFO" as const),
+          daysUntilStockout: daysLeft,
+          restockLeadDays,
+          severity: stockSeverity(available, daysLeft, restockLeadDays),
         };
       })
     );
 
-    return alerts.sort((a, b) => a.daysUntilStockout - b.daysUntilStockout);
+    return alerts
+      .filter((a) => a.severity !== "INFO" || a.quantityOnHand <= LOW_STOCK_UNITS)
+      .sort((a, b) => a.daysUntilStockout - b.daysUntilStockout);
+  }
+
+  /**
+   * Set every product's reserved count to what its confirmed orders actually
+   * hold. Repairs a counter that drifted (e.g. orders confirmed before the
+   * product's stock was tracked). Returns the products that changed.
+   */
+  async recountReservations(): Promise<{ productTitle: string; from: number; to: number }[]> {
+    return prisma.$transaction(async (tx) => {
+      const [stocks, held] = await Promise.all([
+        tx.stock.findMany(),
+        tx.order.groupBy({
+          by: ["productId"],
+          where: { status: OrderStatus.CONFIRMED, productId: { not: null } },
+          _sum: { quantity: true },
+        }),
+      ]);
+      const heldBy = new Map(held.map((h) => [h.productId!, h._sum.quantity ?? 0]));
+      const changed: { productTitle: string; from: number; to: number }[] = [];
+      for (const stock of stocks) {
+        const to = heldBy.get(stock.productId) ?? 0;
+        if (stock.quantityReserved === to) continue;
+        await tx.stock.update({ where: { productId: stock.productId }, data: { quantityReserved: to } });
+        await tx.stockMovement.create({
+          data: {
+            productId: stock.productId,
+            productTitle: stock.productTitle,
+            quantity: 0,
+            type: StockMovementType.ADJUSTMENT,
+            isReservation: true,
+            notes: `რეზერვი გადაითვალა: ${stock.quantityReserved} → ${to}`,
+          },
+        });
+        changed.push({ productTitle: stock.productTitle, from: stock.quantityReserved, to });
+      }
+      return changed;
+    });
   }
 
   /**

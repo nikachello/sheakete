@@ -31,8 +31,8 @@ const menuItems = [
   { label: "შესყიდვები", icon: Container, href: "/admin/purchases" },
   { label: "ფინანსები", icon: TrendingUp, href: "/admin/finances" },
   { label: "ხარჯები", icon: Receipt, href: "/admin/expenses" },
-  { label: "Analytics", icon: Activity, href: "/admin/analytics" },
-  { label: "Meta tracking", icon: Target, href: "/admin/tracking" },
+  { label: "საიტის ანალიტიკა", icon: Activity, href: "/admin/analytics" },
+  { label: "Meta-ს თრექინგი", icon: Target, href: "/admin/tracking" },
   { label: "პარამეტრები", icon: Settings, href: "/admin/settings" },
 ] as { label: string; icon: typeof Activity; href: string; badge?: number }[];
 
@@ -58,7 +58,7 @@ const SidebarContent = ({ shopName }: { shopName: string }) => {
       <div className="flex-1 overflow-y-auto py-6 px-3 space-y-8">
         <div>
           <p className="px-3 text-[10px] font-semibold text-zinc-400 uppercase tracking-widest mb-4">
-            Management
+            მართვა
           </p>
           <nav className="space-y-1">
             {menuItems.map((item) => {
