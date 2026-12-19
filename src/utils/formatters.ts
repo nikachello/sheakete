@@ -45,17 +45,3 @@ export function formatTimeAgo(date: Date): string {
 
   return new Date(date).toLocaleDateString("ka-GE");
 }
-
-export function getTodayTrendText(trend: number): string {
-  if (trend > 20) return "ძალიან კარგი დინამიკა!";
-  if (trend > 0) return "დადებითი დინამიკა";
-  if (trend === 0) return "იგივე, რაც გუშინ";
-  if (trend > -20) return "ოდნავ დაბალია";
-  return "საყურადღებოა!";
-}
-
-export function formatTrendValue(trend: number): string {
-  if (trend === 0) return "0%";
-  const sign = trend > 0 ? "+" : "";
-  return `${sign}${trend.toFixed(1)}%`;
-}

@@ -1,76 +1,49 @@
 import { LeadsStats, LeadStatCard } from "@/types/leads";
-import {
-  formatNumber,
-  formatTrendValue,
-  getTodayTrendText,
-} from "../formatters";
 
-export function leadsStatsToCards(stats: LeadsStats): LeadStatCard[] {
+/** What the 30-day outcomes card below the table already shows: one confirmation rate on the page. */
+interface Outcomes {
+  days: number;
+  rate: number | null;
+  confirmed: number;
+  cancelled: number;
+}
+
+/**
+ * The four figures above the Leads table. "To call" is exactly the table's
+ * first tab (new + no answer + call-backs), so the card and the tab agree.
+ */
+export function leadsStatsToCards(stats: LeadsStats, outcomes: Outcomes): LeadStatCard[] {
+  const callbacks = stats.callbacksDue + stats.callbacksLater;
+  const toCall = stats.fresh + stats.noAnswer + callbacks;
   return [
-    // Card 1: Active Leads
     {
-      id: "active-leads",
-      title: stats.activeLeads.label,
-      value: formatNumber(stats.activeLeads.count),
-      description: "საჭიროებს დარეკვას და დამუშავებას",
-      footerText: "აქტიური ლიდების რაოდენობა",
-      trend: null,
+      id: "to-call",
+      title: "დასარეკი ლიდები",
+      value: String(toCall),
+      description: toCall === 0
+        ? "ყველა ლიდი დამუშავებულია"
+        : `${stats.fresh} ახალი · ${stats.noAnswer} არ პასუხობს · ${callbacks} გადასარეკი`,
     },
-
-    // Card 2: Conversion Rate
     {
-      id: "conversion-rate",
-      title: stats.conversionRate.label,
-      value: `${stats.conversionRate.percentage.toFixed(1)}%`,
-      description: `${stats.conversionRate.total} ლიდიდან ${stats.conversionRate.confirmed} გახდა შეკვეთა`,
-      footerText: "ბოლო 7 დღის მონაცემები",
-      trend:
-        stats.conversionRate.percentage > 0
-          ? {
-              value: `${stats.conversionRate.percentage.toFixed(1)}%`,
-              type: stats.conversionRate.percentage >= 50 ? "up" : "down",
-              isPositive: stats.conversionRate.percentage >= 50,
-            }
-          : null,
+      id: "callbacks-due",
+      title: "გადარეკვის დრო მოვიდა",
+      value: String(stats.callbacksDue),
+      description: stats.callbacksLater > 0 ? `კიდევ ${stats.callbacksLater} დაგეგმილია მოგვიანებით` : "მოგვიანებით დაგეგმილი არ არის",
+      tone: stats.callbacksDue > 0 ? "critical" : "default",
     },
-
-    // Card 3: Needs Follow-up
-    {
-      id: "needs-follow-up",
-      title: stats.needsFollowUp.label,
-      value: formatNumber(stats.needsFollowUp.count),
-      description: "არ პასუხობენ ზარს",
-      footerText:
-        stats.needsFollowUp.count > 0
-          ? "საჭიროებს ყურადღებას!"
-          : "ყველა დარეკილია",
-      trend:
-        stats.needsFollowUp.count > 0
-          ? {
-              value: "Monitor",
-              type: "down",
-              isPositive: false,
-            }
-          : null,
-    },
-
-    // Card 4: Today's Leads
     {
       id: "today-leads",
-      title: stats.todayLeads.label,
-      value: formatNumber(stats.todayLeads.count),
-      description: `გუშინ იყო ${stats.todayLeads.yesterdayCount}`,
-      footerText: getTodayTrendText(stats.todayLeads.trend),
-      trend: {
-        value: formatTrendValue(stats.todayLeads.trend),
-        type:
-          stats.todayLeads.trend > 0
-            ? "up"
-            : stats.todayLeads.trend < 0
-              ? "down"
-              : "neutral",
-        isPositive: stats.todayLeads.trend >= 0,
-      },
+      title: "დღეს შემოსული ლიდები",
+      value: String(stats.today),
+      description: `გუშინ იყო ${stats.yesterday}`,
+    },
+    {
+      id: "confirmation-rate",
+      title: `დადასტურება, ბოლო ${outcomes.days} დღე`,
+      value: outcomes.rate == null ? "—" : `${outcomes.rate.toFixed(0)}%`,
+      description: outcomes.rate == null
+        ? "გადაწყვეტილი ლიდი ჯერ არ არის"
+        : `${outcomes.confirmed} დადასტურდა · ${outcomes.cancelled} გაუქმდა`,
     },
   ];
 }

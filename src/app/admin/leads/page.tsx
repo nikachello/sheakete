@@ -10,17 +10,11 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export default async function LeadsPage() {
-  // Fetch leads statistics
-  const stats = await getLeadsStats();
-
-  // Transform into stat cards
-  const statCards = leadsStatsToCards(stats);
-
-  const [leads, outcomes] = await Promise.all([getLeads(), getLeadOutcomes(30)]);
+  const [stats, leads, outcomes] = await Promise.all([getLeadsStats(), getLeads(), getLeadOutcomes(30)]);
 
   return (
     <Page title="ლიდები" wide>
-      <LeadsStatsCards cards={statCards} />
+      <LeadsStatsCards cards={leadsStatsToCards(stats, outcomes)} />
       <LeadsTable leads={leads} />
       <LeadOutcomesCard outcomes={outcomes} />
     </Page>

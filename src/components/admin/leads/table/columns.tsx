@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { cancelLead, markAsNoAnswer, scheduleCallback } from "@/actions/admin/leads-actions";
 import { undoOrderStage } from "@/actions/admin/orders-actions";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { OrderFormDialog } from "@/components/admin/orders/OrderFormDialog";
 import { OrderHistoryButton } from "@/components/admin/orders/OrderHistoryDialog";
 import { STAGE_TONES, STAGE_LABELS } from "@/lib/orders/stages";
@@ -45,6 +46,28 @@ const StatusBadge = ({ lead }: { lead: Lead }) => {
   );
 };
 
+/**
+ * After a lead moves: say what happened, offer one-click undo, and reload the
+ * list so the row, the tab counts and the stat cards all show the new state.
+ */
+function useLeadMoved(lead: Lead) {
+  const router = useRouter();
+  return (message: string, undoable = true) => {
+    router.refresh();
+    toast.success(`${lead.customerName}: ${message}`, undoable ? {
+      action: {
+        label: "დაბრუნება",
+        onClick: async () => {
+          const res = await undoOrderStage(lead.id);
+          if (res.success) toast.success(`${lead.customerName}: ცვლილება დაბრუნდა`);
+          else toast.error(res.error ?? "უკან დაბრუნება ვერ მოხერხდა");
+          router.refresh();
+        },
+      },
+    } : undefined);
+  };
+}
+
 /** Default call-back time: tomorrow at 11:00, as a datetime-local string. */
 function defaultCallbackTime() {
   const d = new Date();
@@ -59,6 +82,7 @@ function CallbackDialog({ lead, open, onOpenChange }: { lead: Lead; open: boolea
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const moved = useLeadMoved(lead);
 
   const submit = async () => {
     setBusy(true);
@@ -72,6 +96,7 @@ function CallbackDialog({ lead, open, onOpenChange }: { lead: Lead; open: boolea
     }
     setNote("");
     onOpenChange(false);
+    moved(`გადარეკვა ${formatWhen(new Date(when))}`);
   };
 
   return (
@@ -106,6 +131,7 @@ function CancelDialog({ lead, open, onOpenChange }: { lead: Lead; open: boolean;
   const [busy, setBusy] = useState(false);
 
   const reason = picked === OTHER_REASON ? other.trim() : picked;
+  const moved = useLeadMoved(lead);
 
   const submit = async () => {
     if (!reason) return;
@@ -120,6 +146,7 @@ function CancelDialog({ lead, open, onOpenChange }: { lead: Lead; open: boolean;
     setPicked(null);
     setOther("");
     onOpenChange(false);
+    moved(`ლიდი გაუქმდა (${reason})`);
   };
 
   return (
@@ -166,6 +193,8 @@ export function LeadActions({ lead }: { lead: Lead }) {
   const [cancelOpen, setCancelOpen] = useState(false);
 
   const [busy, setBusy] = useState(false);
+  const router = useRouter();
+  const moved = useLeadMoved(lead);
 
   // One click = one action: the busy flag stops a double click logging two tries.
   const run = async (action: () => Promise<{ success: boolean; error?: string }>) => {
@@ -179,14 +208,19 @@ export function LeadActions({ lead }: { lead: Lead }) {
     }
   };
 
-  const handleNoAnswer = () => run(() => markAsNoAnswer(lead.id));
+  const handleNoAnswer = () => run(async () => {
+    const res = await markAsNoAnswer(lead.id);
+    // A repeat try keeps the status, so there is no step to go back to.
+    if (res.success) moved(lead.status === "NO_ANSWER" ? "კიდევ ერთი უპასუხო ზარი ჩაიწერა" : "არ პასუხობს", lead.status !== "NO_ANSWER");
+    return res;
+  });
 
   if (lead.status === "CANCELLED" && lead.previousStatus) {
     return (
       <Button size="sm" variant="outline" loading={busy} title="ლიდი ისევ დასარეკ სიაში დაბრუნდება"
         onClick={() => run(async () => {
           const res = await undoOrderStage(lead.id);
-          if (res.success) toast.success("ლიდი აღდგა");
+          if (res.success) { toast.success(`${lead.customerName}: ლიდი აღდგა`); router.refresh(); }
           return res;
         })}>
         აღდგენა

@@ -12,6 +12,7 @@ import { changeStage, type StageChange } from "@/services/orders/order-engine";
 import { courierFields } from "@/validations/order.validation";
 import { scheduleConversions } from "@/lib/meta/outbox";
 import { z } from "zod";
+import type { LeadsStats } from "@/types/leads";
 
 const leadId = z.string().uuid();
 const optionalNote = z.string().trim().max(2000).optional();
@@ -31,81 +32,28 @@ function revalidateLeads() {
   revalidatePath("/admin/stocks");
 }
 
-export const getLeadsStats = async () => {
+export const getLeadsStats = async (): Promise<LeadsStats> => {
   await requireAdmin();
   // Calendar days in the shop's time zone (the server runs in UTC).
   const { timeZone } = await getSettings();
   const now = new Date();
   const today = dayRangeInZone(now, timeZone).start;
   const yesterday = dayRangeInZone(now, timeZone, -1).start;
-  const weekAgo = dayRangeInZone(now, timeZone, -7).start;
+  const lead = { type: OrderType.LEAD };
 
-  const [
-    activeLeads,
-    needsFollowUp,
-    todayLeads,
-    yesterdayLeads,
-    weeklyConfirmed,
-    weeklyTotal,
-  ] = await prisma.$transaction([
+  const [fresh, noAnswer, callbacksDue, callbacksLater, todayLeads, yesterdayLeads] = await prisma.$transaction([
+    prisma.order.count({ where: { ...lead, status: OrderStatus.PENDING } }),
+    prisma.order.count({ where: { ...lead, status: OrderStatus.NO_ANSWER } }),
+    // A call-back with no time set is due now.
     prisma.order.count({
-      where: { type: OrderType.LEAD, status: OrderStatus.PENDING },
+      where: { ...lead, status: OrderStatus.CALLBACK, OR: [{ followUpAt: null }, { followUpAt: { lte: now } }] },
     }),
-    prisma.order.count({
-      where: {
-        type: OrderType.LEAD,
-        status: { in: [OrderStatus.NO_ANSWER, OrderStatus.CALLBACK] },
-      },
-    }),
-    prisma.order.count({
-      where: { ...incomingLead, createdAt: { gte: today } },
-    }),
-    prisma.order.count({
-      where: { ...incomingLead, createdAt: { gte: yesterday, lt: today } },
-    }),
-    // Cohort conversion: of the leads that came in during the last 7 days,
-    // how many became orders (whatever status they have reached since).
-    prisma.order.count({
-      where: {
-        submissionId: { not: null },
-        type: OrderType.ORDER,
-        createdAt: { gte: weekAgo },
-      },
-    }),
-    prisma.order.count({
-      where: { ...incomingLead, createdAt: { gte: weekAgo } },
-    }),
+    prisma.order.count({ where: { ...lead, status: OrderStatus.CALLBACK, followUpAt: { gt: now } } }),
+    prisma.order.count({ where: { ...incomingLead, createdAt: { gte: today } } }),
+    prisma.order.count({ where: { ...incomingLead, createdAt: { gte: yesterday, lt: today } } }),
   ]);
 
-  const conversionRate =
-    weeklyTotal > 0 ? (weeklyConfirmed / weeklyTotal) * 100 : 0;
-
-  const todayTrend =
-    yesterdayLeads > 0
-      ? ((todayLeads - yesterdayLeads) / yesterdayLeads) * 100
-      : todayLeads > 0
-        ? 100
-        : 0;
-
-  return {
-    activeLeads: { count: activeLeads, label: "აქტიური ლიდები" },
-    conversionRate: {
-      percentage: Number(conversionRate.toFixed(2)),
-      confirmed: weeklyConfirmed,
-      total: weeklyTotal,
-      label: "დადასტურება, ბოლო 7 დღე",
-    },
-    needsFollowUp: {
-      count: needsFollowUp,
-      label: "საჭიროებს შემდგომ კონტაქტს",
-    },
-    todayLeads: {
-      count: todayLeads,
-      trend: Number(todayTrend.toFixed(2)),
-      yesterdayCount: yesterdayLeads,
-      label: "დღეს შემოსული ლიდები",
-    },
-  };
+  return { fresh, noAnswer, callbacksDue, callbacksLater, today: todayLeads, yesterday: yesterdayLeads };
 };
 
 /**
