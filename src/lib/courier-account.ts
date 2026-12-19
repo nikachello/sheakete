@@ -57,3 +57,20 @@ export function courierBalance(
     balance: round(collected - charges - received + paid),
   };
 }
+
+// ── One wording for the courier balance, on Today, Courier and Finances ──
+
+export type CourierDebt = "owesUs" | "weOwe" | "even";
+
+/** Who owes whom. Below half a tetri the account is even. */
+export function courierDebt(balance: number): CourierDebt {
+  return balance > 0.004 ? "owesUs" : balance < -0.004 ? "weOwe" : "even";
+}
+
+/** `many` when the figure sums several couriers (Finances). */
+export function courierDebtLabel(balance: number, many = false): string {
+  const debt = courierDebt(balance);
+  if (debt === "even") return "კურიერთან ანგარიში სწორია";
+  if (many) return debt === "owesUs" ? "კურიერები გვმართებენ" : "კურიერებს ვმართებთ";
+  return debt === "owesUs" ? "კურიერი გვმართებს" : "კურიერს ვმართებთ";
+}

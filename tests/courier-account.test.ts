@@ -39,3 +39,14 @@ test("a short transfer shows up as money still owed", () => {
   // collected 200, charges 18 → 182 due, 170 arrived.
   assert.equal(b.balance, 12);
 });
+
+test("the courier balance is worded one way everywhere", async () => {
+  const { courierDebt, courierDebtLabel } = await import("../src/lib/courier-account");
+  assert.equal(courierDebt(12), "owesUs");
+  assert.equal(courierDebt(-31), "weOwe");
+  assert.equal(courierDebt(0.003), "even");
+  assert.equal(courierDebtLabel(12), "კურიერი გვმართებს");
+  assert.equal(courierDebtLabel(-31), "კურიერს ვმართებთ");
+  assert.equal(courierDebtLabel(12, true), "კურიერები გვმართებენ");
+  assert.equal(courierDebtLabel(-31, true), "კურიერებს ვმართებთ");
+});

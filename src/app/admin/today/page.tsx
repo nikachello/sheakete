@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { getToday } from "@/services/today/today.service";
 import { getSettings } from "@/services/settings/settings.service";
 import { ageLabel, leadWaitingTooLong } from "@/lib/today";
+import { courierDebtLabel } from "@/lib/courier-account";
 import { LeadActions } from "@/components/admin/leads/table/columns";
 import { OrderStageCell } from "@/components/admin/orders/table/OrderStageCell";
 import { OrderHistoryButton } from "@/components/admin/orders/OrderHistoryDialog";
@@ -104,7 +105,7 @@ export default async function TodayPage() {
         <Stat href="#transit" label="კურიერთან" value={transit.length}
           hint={lateTransit ? `${lateTransit} გზაშია ${t.transitAlertDays} დღეზე მეტი` : `ზღვარი ${t.transitAlertDays} დღე`}
           tone={lateTransit ? "warning" : "default"} />
-        <Stat href="#money" label={owes.amount < 0 ? "კურიერს ვმართებთ" : "კურიერი გვმართებს"} value={money(Math.abs(owes.amount))}
+        <Stat href="#money" label={courierDebtLabel(owes.amount)} value={money(Math.abs(owes.amount))}
           hint={owes.overdueCount ? `${money(owes.overdueAmount)} ${t.remittanceAlertDays} დღეზე მეტია` : `${owes.count} შეკვეთა`}
           tone={owes.overdueCount ? "warning" : "default"} />
       </StatGrid>
@@ -229,7 +230,7 @@ export default async function TodayPage() {
               <>
                 <p className="text-stat font-bold tabular-nums">{money(Math.abs(owes.amount))}</p>
                 <p className="text-zinc-600">
-                  {owes.amount < 0 ? "კურიერს ჩვენ ვმართებთ (მაგ. მისი საფასური ან ინვოისი)." : "კურიერმა უნდა ჩაგვირიცხოს."}
+                  {courierDebtLabel(owes.amount)}{owes.amount < 0 ? " (მაგ. მისი საფასური ან ინვოისი)." : ": ეს თანხა უნდა ჩაგვირიცხოს."}
                 </p>
                 <p className="text-zinc-600">
                   {owes.count} შეკვეთა ჯერ არ ჩარიცხულა. ბალანსი კურიერის გვერდის მიხედვით.

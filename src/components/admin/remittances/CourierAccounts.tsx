@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/format-date";
+import { courierDebt, courierDebtLabel } from "@/lib/courier-account";
 
 const money = formatMoney;
 const date = (d: Date | string) => formatDate(d);
@@ -39,7 +40,7 @@ export function CourierAccounts({ accounts, settlements }: { accounts: CourierAc
 
 function AccountCard({ a, showName }: { a: CourierAccount; showName: boolean }) {
   const { balance: b } = a;
-  const owes = b.balance > 0.004 ? "owesUs" : b.balance < -0.004 ? "weOwe" : "even";
+  const owes = courierDebt(b.balance);
   const unsettledNet = a.unsettled.reduce((s, o) => s + o.net, 0);
 
   return (
@@ -51,8 +52,8 @@ function AccountCard({ a, showName }: { a: CourierAccount; showName: boolean }) 
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-stat font-bold tabular-nums">{money(Math.abs(b.balance))}</span>
-          {owes === "owesUs" && <Badge tone="warning">კურიერს გვმართებს</Badge>}
-          {owes === "weOwe" && <Badge tone="info">კურიერს ვმართებთ (მაგ. მისი ინვოისი)</Badge>}
+          {owes === "owesUs" && <Badge tone="warning">{courierDebtLabel(b.balance)}</Badge>}
+          {owes === "weOwe" && <Badge tone="info">{courierDebtLabel(b.balance)} (მაგ. მისი ინვოისი)</Badge>}
           {owes === "even" && <Badge tone="success">ანგარიში სწორია</Badge>}
         </div>
 
@@ -102,7 +103,9 @@ function TransferDialog({ a }: { a: CourierAccount }) {
     const all = new Set(a.unsettled.map((o) => o.id));
     setPicked(all);
     setFeesDeducted(a.courier.deductsFees);
-    setAmount(String(expectedFor(all, a.courier.deductsFees)));
+    // Never offer a negative transfer: when fees exceed the cash, the field starts empty.
+    const expected = expectedFor(all, a.courier.deductsFees);
+    setAmount(expected > 0 ? String(expected) : "");
     setWhen(dateInputValue());
     setRef("");
     setNotes("");
