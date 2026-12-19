@@ -16,7 +16,7 @@ import { getUnitEconomics, type UnitEconomics } from "./unit-economics.service";
 
 export type { YearMonth } from "@/lib/months";
 import { acquisitionCosts, cashPlan, type CashPlan } from "@/lib/cash-plan";
-import { comparisonWindow, monthIndex, projectMonthEnd, sinceFirstMonth, type YearMonth } from "@/lib/months";
+import { MIN_FORECAST_DAYS, comparisonWindow, distinctDays, monthIndex, projectMonthEnd, sinceFirstMonth, type YearMonth } from "@/lib/months";
 import { rangeWindow, type Period, type RangePreset } from "@/lib/periods";
 export { parseYearMonth } from "@/lib/months";
 
@@ -240,7 +240,17 @@ export async function getFinanceReport(requested: YearMonth | Period | null, now
     ? !firstOrder || win.compareEnd > firstOrder.createdAt
     : !firstMonth || monthIndex(prev) >= monthIndex(firstMonth);
   const scale = (v: number) => projectMonthEnd(v, sel, now);
-  const projection = !isRange && win.partial && scale(1) != null
+  // Days of the running month that had a delivery: too few and the pace means nothing.
+  const activeDays = !isRange && win.partial
+    ? distinctDays(
+        (await prisma.order.findMany({
+          where: { status: OrderStatus.DELIVERED, deliveredAt: { gte: win.start, lt: win.end } },
+          select: { deliveredAt: true },
+        })).flatMap((o) => (o.deliveredAt ? [o.deliveredAt] : [])),
+        timeZone,
+      )
+    : 0;
+  const projection = !isRange && win.partial && activeDays >= MIN_FORECAST_DAYS && scale(1) != null
     ? {
         revenue: scale(current.totalRevenue)!,
         grossProfit: scale(current.grossProfit)!,

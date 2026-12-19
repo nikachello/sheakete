@@ -17,13 +17,17 @@ function reasonOf(data: Prisma.JsonValue, summary: string | null): string | null
 }
 
 /**
- * What happened to the leads that came in during the last `days` days:
- * how many were confirmed, cancelled, still open, and why they were lost.
+ * What happened to the leads that came in during a period (the last `days`
+ * days, or `start` inclusive to `end` exclusive): how many were confirmed,
+ * cancelled, still open, and why they were lost.
  */
-export async function getLeadOutcomes(days = 30, now = new Date()) {
-  const since = new Date(now.getTime() - days * 24 * 3_600_000);
+export async function getLeadOutcomes(period: number | { start: Date; end: Date } = 30, now = new Date()) {
+  const range = typeof period === "number"
+    ? { start: new Date(now.getTime() - period * 24 * 3_600_000), end: now }
+    : period;
+  const days = typeof period === "number" ? period : Math.max(1, Math.round((range.end.getTime() - range.start.getTime()) / 86_400_000));
   const leads = await prisma.order.findMany({
-    where: { ...incoming, createdAt: { gte: since } },
+    where: { ...incoming, createdAt: { gte: range.start, lt: range.end } },
     select: { id: true, type: true, status: true },
   });
 

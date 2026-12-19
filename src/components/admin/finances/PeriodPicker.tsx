@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 const CUSTOM = "custom";
 
 /** Month, a quick range ("last 7 days") or any two dates. Writes ?month=, ?range= or ?from=&to=. */
-export function PeriodPicker({ months = [], selected, range, today, oldest, path = "/admin/finances" }: {
+export function PeriodPicker({ months = [], selected, range, today, oldest, keep, path = "/admin/finances" }: {
   /** Months that can be picked; none for a report that only knows days. */
   months?: { year: number; month: number }[];
   selected?: { year: number; month: number };
@@ -22,7 +22,10 @@ export function PeriodPicker({ months = [], selected, range, today, oldest, path
   /** The first day that can be picked, when the data does not go further back. */
   oldest?: string;
   path?: string;
+  /** Query kept on every link, such as "tab=money". */
+  keep?: string;
 }) {
+  const base = `${path}?${keep ? `${keep}&` : ""}`;
   const router = useRouter();
   const shown = range ? range.preset ?? CUSTOM : selected ? key(selected) : CUSTOM;
   const [choice, setChoice] = useState(shown);
@@ -34,7 +37,7 @@ export function PeriodPicker({ months = [], selected, range, today, oldest, path
     setChoice(value);
     if (value === CUSTOM) return; // wait for the two dates
     const preset = RANGE_PRESETS.some((p) => p === value);
-    router.push(`${path}?${preset ? "range" : "month"}=${value}`);
+    router.push(`${base}${preset ? "range" : "month"}=${value}`);
   };
 
   return (
@@ -42,7 +45,7 @@ export function PeriodPicker({ months = [], selected, range, today, oldest, path
       className="flex flex-wrap items-center justify-end gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid) router.push(`${path}?from=${from}&to=${to}`);
+        if (valid) router.push(`${base}from=${from}&to=${to}`);
       }}
     >
       {choice === CUSTOM && (

@@ -40,9 +40,12 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   const asked = parseYearMonth((await searchParams).month);
   const { month, year } = asked && months.some((m) => m.year === asked.year && m.month === asked.month) ? asked : months[0];
 
-  const [expenses, stats, founderLoan, breakdown, trends] = await Promise.all([
+  // The month before, for "was X" under each figure.
+  const before = month === 1 ? { month: 12, year: year - 1 } : { month: month - 1, year };
+  const [expenses, stats, previous, founderLoan, breakdown, trends] = await Promise.all([
     getExpensesByMonth(month, year),
     getExpenseStats(month, year),
+    getExpenseStats(before.month, before.year),
     getFounderLoanBalance(),
     getExpenseBreakdown(month, year),
     getExpenseTrends(6),
@@ -68,6 +71,8 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   }
 
   const s = stats.data;
+  const was = previous.success && previous.data && previous.data.count > 0 ? previous.data : null;
+  const wasIn = monthName(before.year, before.month);
   const loan = founderLoan.data.currentBalance;
 
   return (
@@ -79,16 +84,16 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
       </>}
     >
       <StatGrid>
-        <Stat label="ჯამური ხარჯები" value={formatMoney(s.totalAmount)} hint={`${s.count} ხარჯი`} />
+        <Stat label="ჯამური ხარჯები" value={formatMoney(s.totalAmount)} hint={<>{s.count} ხარჯი{was && <> · {wasIn}: {formatMoney(was.totalAmount)}</>}</>} />
         <Stat
           label="მარკეტინგი"
           value={formatMoney(s.marketingAmount)}
-          hint={`${s.totalAmount > 0 ? ((s.marketingAmount / s.totalAmount) * 100).toFixed(1) : "0.0"}% ჯამიდან`}
+          hint={<>{s.totalAmount > 0 ? ((s.marketingAmount / s.totalAmount) * 100).toFixed(1) : "0.0"}% ჯამიდან{was && <> · {wasIn}: {formatMoney(was.marketingAmount)}</>}</>}
         />
         <Stat
           label="საოპერაციო"
           value={formatMoney(s.operatingAmount)}
-          hint={<>ქირა, ხელფასი, პროგრამები{s.taxTracked && s.taxAmount > 0 && ". გადასახადი ცალკეა, როგორც ფინანსებში"}</>}
+          hint={<>ქირა, ხელფასი, პროგრამები{s.taxTracked && s.taxAmount > 0 && ". გადასახადი ცალკეა, როგორც ფინანსებში"}{was && <> · {wasIn}: {formatMoney(was.operatingAmount)}</>}</>}
         />
         <Stat label="დამფუძნებლის ვალი" value={formatMoney(loan)} tone={loan > 0 ? "critical" : "default"} />
       </StatGrid>

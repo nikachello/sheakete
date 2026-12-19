@@ -46,6 +46,15 @@ export function sinceFirstMonth<T extends YearMonth>(months: T[], first: YearMon
  * Straight-line month-end estimate for a running month: the value so far
  * scaled to the whole month. Null before a full day has passed.
  */
+/** A month-end estimate needs deliveries on at least this many different days; a short burst says nothing about the rest of the month. */
+export const MIN_FORECAST_DAYS = 14;
+
+/** How many different calendar days (in the zone) the dates fall on. */
+export function distinctDays(dates: readonly Date[], timeZone: string): number {
+  const fmt = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+  return new Set(dates.map((d) => fmt.format(d))).size;
+}
+
 export function projectMonthEnd(soFar: number, month: { start: Date; end: Date }, now: Date): number | null {
   const elapsed = now.getTime() - month.start.getTime();
   const total = month.end.getTime() - month.start.getTime();

@@ -2,7 +2,8 @@ import Link from "next/link";
 import type { PeriodFinancials } from "@/types/financial.types";
 import type { UnitEconomics } from "@/services/financial/unit-economics.service";
 import type { ExpectedIncome, NetPosition } from "@/services/financial/finance-report.service";
-import type { GroupOutcome } from "@/lib/unit-economics";
+import type { GroupOutcome, ProductOrderBreakdown } from "@/lib/unit-economics";
+import { PerOrderProfit } from "./PerOrderProfit";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Stat, StatGrid } from "@/components/admin/ui/stat";
 import { formatMoney } from "@/lib/money";
@@ -10,24 +11,6 @@ import { cn } from "@/lib/utils";
 
 const money = formatMoney;
 const days = (n: number | null) => (n == null ? "—" : `${n < 10 ? n.toFixed(1) : Math.round(n)} დღე`);
-
-/** One line of "what a delivered order leaves": a cost is shown with a minus. */
-function Step({ label, value, cost = false, strong = false, share }: {
-  label: string; value: number; cost?: boolean; strong?: boolean; share?: number;
-}) {
-  const td = cn("py-1.5", strong && "border-t border-zinc-200 font-bold");
-  return (
-    <tr>
-      <td className={cn(td, "pr-3")}>{label}</td>
-      <td className={cn(td, "pr-3 text-right", cost && "text-zinc-600", strong && value < 0 && "text-red-700")}>
-        {cost && value !== 0 ? `−${money(value)}` : money(value)}
-      </td>
-      <td className={cn(td, "w-14 text-right text-caption text-zinc-500")}>
-        {share == null || !Number.isFinite(share) ? "" : `${share.toFixed(0)}%`}
-      </td>
-    </tr>
-  );
-}
 
 function Outcomes({ title, rows }: { title: string; rows: GroupOutcome[] }) {
   const shown = rows.slice(0, 8);
@@ -65,15 +48,16 @@ function Outcomes({ title, rows }: { title: string; rows: GroupOutcome[] }) {
 }
 
 /** Profit per order, the cost of refusals, break-even targets, cash cycle, stock turnover and repeat buyers. */
-export function UnitEconomicsSection({ unit, current: c, costPerLead, position: pos, expected: exp }: {
+export function UnitEconomicsSection({ unit, products, current: c, costPerLead, position: pos, expected: exp }: {
   unit: UnitEconomics;
+  /** Per-order breakdown of each product, for the product filter. */
+  products: ProductOrderBreakdown[];
   current: PeriodFinancials;
   costPerLead: number | null;
   position: NetPosition;
   expected: ExpectedIncome;
 }) {
   const { perOrder: o, breakEven: be, cashCycle: cc, stock, repeat } = unit;
-  const of = (n: number) => (o && o.price > 0 ? (n / o.price) * 100 : undefined);
   const outcomes = c.orderCount + c.failedDeliveryCount;
   const stuck = exp.onTheWay.cash + Math.max(0, pos.couriers);
   const adOver = be.maxAdCostPerDelivered != null && c.adCostPerDelivered != null && c.adCostPerDelivered > be.maxAdCostPerDelivered;
@@ -82,30 +66,7 @@ export function UnitEconomicsSection({ unit, current: c, costPerLead, position: 
   return (
     <>
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle>ერთი მიტანილი შეკვეთის მოგება</CardTitle></CardHeader>
-          <CardContent>
-            {!o ? <p className="text-zinc-500">ამ პერიოდში მიტანილი შეკვეთა არ არის.</p> : (
-              <>
-                <table className="w-full text-body tabular-nums">
-                  <tbody>
-                    <Step label="საშუალო ფასი" value={o.price} />
-                    <Step label="პროდუქტის თვითღირებულება" value={o.productCost} cost share={of(o.productCost)} />
-                    <Step label="კურიერი და დამატებითი ხარჯი" value={o.delivery} cost share={of(o.delivery)} />
-                    <Step label="უარების და დაბრუნებების წილი" value={o.refusals} cost share={of(o.refusals)} />
-                    {o.tax > 0 && <Step label="ბრუნვის გადასახადი" value={o.tax} cost share={of(o.tax)} />}
-                    <Step label="რეკლამა" value={o.ads} cost share={of(o.ads)} />
-                    {o.overhead > 0 && <Step label="საოპერაციო ხარჯები" value={o.overhead} cost share={of(o.overhead)} />}
-                    <Step label="წმინდა მოგება 1 შეკვეთაზე" value={o.net} strong share={of(o.net)} />
-                  </tbody>
-                </table>
-                <p className="mt-3 text-caption text-zinc-500">
-                  საშუალო {o.orders} მიტანილ შეკვეთაზე. პროცენტი ფასის წილია. უარის ხარჯი მიტანილ შეკვეთებზეა გადანაწილებული.
-                </p>
-              </>
-            )}
-          </CardContent>
-        </Card>
+        <PerOrderProfit all={o} products={products} />
 
         <Card>
           <CardHeader><CardTitle>უარის და დაბრუნების ფასი</CardTitle></CardHeader>
@@ -122,7 +83,7 @@ export function UnitEconomicsSection({ unit, current: c, costPerLead, position: 
                 <Outcomes title="ქალაქი / სოფელი" rows={unit.byCity} />
                 {unit.byCourier.length > 1 && <Outcomes title="კურიერი" rows={unit.byCourier} />}
                 <p className="text-caption text-zinc-500">
-                  დაკარგული = კურიერის საფასური უკან მოსულ ამანათებზე. კამპანიების მიხედვით უარი გამოჩნდება, როცა ლიდზე კამპანია შეინახება.
+                  დაკარგული = კურიერის საფასური უკან მოსულ ამანათებზე.
                 </p>
               </>
             )}

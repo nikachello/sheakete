@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { breakEven, cashCycle, outcomesBy, perOrderBreakdown, repeatBuyers, stockTurnover } from "../src/lib/unit-economics";
+import { breakEven, cashCycle, outcomesBy, perOrderBreakdown, perProductBreakdown, repeatBuyers, stockTurnover } from "../src/lib/unit-economics";
 import type { PeriodFinancials } from "../src/types/financial.types";
 
 // December as the live shop had it: 16 delivered, 4 refused, 138₾ of ads, no running costs.
@@ -86,4 +86,23 @@ test("repeat buyers: a phone seen before, or twice in the period", () => {
   const r = repeatBuyers(["a", "b", "a", "c"], new Set(["c"]));
   assert.deepEqual(r, { orders: 4, repeat: 2, share: 50 });
   assert.equal(repeatBuyers([], new Set()).share, null);
+});
+
+test("perProductBreakdown: each product's own price, costs, ads and margin per delivered order", () => {
+  const rows = perProductBreakdown([
+    { productId: "a", title: "ნათურა", delivered: 10, failed: 2, revenue: 640, productCost: 200, deliveryCosts: 70, failedCosts: 20, adSpend: 100 },
+    { productId: "b", title: "სანათი", delivered: 20, failed: 0, revenue: 1000, productCost: 700, deliveryCosts: 140, failedCosts: 0, adSpend: 300 },
+    { productId: "c", title: "მხოლოდ უარი", delivered: 0, failed: 3, revenue: 0, productCost: 0, deliveryCosts: 0, failedCosts: 21 },
+  ], true);
+  assert.deepEqual(rows.map((r) => r.title), ["სანათი", "ნათურა"]);
+  const [b, a] = rows;
+  assert.deepEqual([a.price, a.productCost, a.delivery, a.refusals, a.ads, a.net], [64, 20, 7, 2, 10, 25]);
+  assert.ok(Math.abs(a.margin! - 39.0625) < 1e-9);
+  // Sells at a loss once its own ads are counted: the blended average would hide it.
+  assert.equal(b.net, 50 - 35 - 7 - 0 - 15);
+  assert.ok(b.net < 0);
+  // Without per-product ad spend the ads line is unknown, not zero.
+  const noAds = perProductBreakdown([{ productId: "a", title: "x", delivered: 2, failed: 0, revenue: 100, productCost: 40, deliveryCosts: 10, failedCosts: 0 }], false);
+  assert.equal(noAds[0].ads, null);
+  assert.equal(noAds[0].net, 25);
 });
