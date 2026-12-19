@@ -24,41 +24,26 @@ export interface Lead {
 
 export type { CreateLeadInput } from "@/validations/lead.validation";
 
+/** Counts behind the stat cards on the Leads page. */
 export interface LeadsStats {
-  activeLeads: {
-    count: number;
-    label: string;
-  };
-  conversionRate: {
-    percentage: number;
-    confirmed: number;
-    total: number;
-    label: string;
-  };
-  needsFollowUp: {
-    count: number;
-    label: string;
-  };
-  todayLeads: {
-    count: number;
-    trend: number;
-    yesterdayCount: number;
-    label: string;
-  };
+  /** Never called yet. */
+  fresh: number;
+  noAnswer: number;
+  /** Call-backs whose time has come. */
+  callbacksDue: number;
+  /** Call-backs planned for later. */
+  callbacksLater: number;
+  /** Leads that came in today / yesterday (shop time zone). */
+  today: number;
+  yesterday: number;
 }
 
 export interface LeadStatCard {
   id: string;
   title: string;
-  value: string | number;
+  value: string;
   description: string;
-  footerText: string;
-  trend: {
-    value: string;
-    type: "up" | "down" | "neutral";
-    isPositive: boolean;
-  } | null;
-  icon?: string;
+  tone?: "default" | "critical";
 }
 
 export interface StatusBreakdown {
