@@ -251,6 +251,8 @@ export const orderColumnsEnhanced = [
       const profit = info.getValue();
       const row = info.row.original;
       const margin = row.revenue > 0 ? (profit / row.revenue) * 100 : 0;
+      // Not delivered and not back yet: nothing earned or lost so far.
+      if (!["DELIVERED", "REFUSED", "RETURNED"].includes(row.status)) return <span className="text-sm text-gray-400">—</span>;
 
       return (
         <div className="text-sm">

@@ -1,4 +1,4 @@
-import { OrderStatus, OrderType, PaymentStatus, type Order } from "@prisma-client";
+import { OrderStatus, OrderType, type Order } from "@prisma-client";
 import { prisma } from "@/lib/prisma";
 import { dayRangeInZone } from "@/lib/time";
 import {
@@ -9,6 +9,7 @@ import {
   type TodayThresholds,
 } from "@/lib/today";
 import { getSettings } from "@/services/settings/settings.service";
+import { courierAccounts } from "@/services/couriers/settlement.service";
 import { stockManager } from "@/services/inventory/stock-manager.service";
 import type { StockAlert } from "@/types/stock.types";
 
@@ -46,7 +47,7 @@ export async function getToday(now = new Date()) {
 
   const [
     callbacksDue, callbacksLater, newLeads, noAnswer,
-    toShip, inTransit, owedRows,
+    toShip, inTransit, accounts,
     leadsToday, leadsYesterday, movesToday, stock,
   ] = await Promise.all([
     prisma.order.findMany({
@@ -67,10 +68,8 @@ export async function getToday(now = new Date()) {
     }),
     prisma.order.findMany({ where: { status: OrderStatus.CONFIRMED }, take: 500 }),
     prisma.order.findMany({ where: { status: OrderStatus.SHIPPED }, take: 500 }),
-    prisma.order.findMany({
-      where: { status: OrderStatus.DELIVERED, paymentStatus: PaymentStatus.COLLECTED, remittanceId: null },
-      select: { actualPaidPrice: true, deliveredAt: true, updatedAt: true },
-    }),
+    // The courier ledger is the one source for what couriers owe us.
+    courierAccounts(),
     prisma.order.count({ where: { ...incoming, createdAt: { gte: today.start, lt: today.end } } }),
     prisma.order.count({ where: { ...incoming, createdAt: { gte: yesterday.start, lt: yesterday.end } } }),
     prisma.orderEvent.groupBy({
@@ -107,7 +106,15 @@ export async function getToday(now = new Date()) {
       packing: packingList(toShip),
     },
     transit: classifyInTransit<Order>(inTransit, shippedAt, t, now),
-    money: courierOwes(owedRows, t, now),
+    money: courierOwes(
+      accounts.reduce((sum, a) => sum + a.balance.balance, 0),
+      accounts.flatMap((a) => a.unsettled.map((o) => ({
+        net: o.net,
+        outcomeAt: o.deliveredAt ?? o.refusedAt ?? o.returnedAt ?? o.updatedAt,
+      }))),
+      t,
+      now,
+    ),
     pulse: {
       leadsToday,
       leadsYesterday,

@@ -99,10 +99,11 @@ export default async function ExpensesPage() {
           <CardContent>
             <div className="text-2xl font-bold">
               ₾
-              {(stats.data.totalAmount - stats.data.marketingAmount).toFixed(2)}
+              {stats.data.operatingAmount.toFixed(2)}
             </div>
             <div className="text-sm text-gray-600">
               ქირა, ხელფასი, პროგრამები
+              {stats.data.taxTracked && stats.data.taxAmount > 0 && " · გადასახადი ცალკე, როგორც ფინანსებში"}
             </div>
           </CardContent>
         </Card>

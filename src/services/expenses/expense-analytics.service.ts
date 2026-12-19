@@ -67,7 +67,9 @@ export class ExpenseAnalyticsService {
   async getExpenseTrends(months: number = 6): Promise<ExpenseTrend[]> {
     const trends: ExpenseTrend[] = [];
     const now = new Date();
-    const { timeZone } = await getSettings();
+    const { timeZone, turnoverTaxRate } = await getSettings();
+    // Matches the Finances page: tracked turnover tax isn't an operating cost.
+    const taxTracked = turnoverTaxRate > 0;
 
     for (let i = months - 1; i >= 0; i--) {
       // Calendar months in the shop's time zone.
@@ -79,7 +81,10 @@ export class ExpenseAnalyticsService {
       const marketing = expenses
         .filter((e) => e.type === ExpenseType.MARKETING)
         .reduce((sum, e) => sum + e.amount, 0);
-      const operating = total - marketing;
+      const tax = taxTracked
+        ? expenses.filter((e) => e.type === ExpenseType.TAX).reduce((sum, e) => sum + e.amount, 0)
+        : 0;
+      const operating = total - marketing - tax;
 
       trends.push({
         month: monthDate.toLocaleDateString("en-US", {
