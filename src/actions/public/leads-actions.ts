@@ -11,6 +11,10 @@ import { createLeadSchema } from "@/validations/lead.validation";
 import { TRACKING_PREFERENCE_COOKIE, SESSION_COOKIE, cleanUrl } from "@/lib/meta/shared";
 import { captureWebsiteContext, normalizePhone } from "@/lib/meta/payload";
 import { enqueueConversion, scheduleConversions } from "@/lib/meta/outbox";
+import { leadMessage, sendTelegram } from "@/lib/telegram";
+import { getCustomer } from "@/services/customers/customer.service";
+import { getBlocklist } from "@/services/customers/blocklist.service";
+import { findBlocked } from "@/lib/blocklist";
 import { isTestName } from "@/lib/test-leads";
 import { recordOrderEvent } from "@/services/orders/order-history";
 import { ANALYTICS_COOKIE } from "@/lib/site-analytics/shared";
@@ -108,16 +112,13 @@ export async function createLead(rawData: unknown) {
     if (result.created) {
       // Notifications cannot change the outcome of an already-committed lead.
       after(async () => {
-        const token = process.env.TELEGRAM_BOT_TOKEN;
-        const chatId = process.env.TELEGRAM_CHAT_ID;
-        if (!token || !chatId) return;
+        if (!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) return;
         try {
-          const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-            method: "POST", signal: AbortSignal.timeout(5000),
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ chat_id: chatId, text: `ახალი შეკვეთა\n${result.order.customerName}\n${result.order.customerPhone}\n${result.order.productTitle}\n${result.order.comboDetails}\n${result.order.expectedPrice} GEL` }),
-          });
-          if (!response.ok) console.error("Lead saved; Telegram notification failed.");
+          // What is already known about this number: earlier parcels and the blacklist.
+          const [customer, blocklist] = await Promise.all([getCustomer(result.order.customerPhone), getBlocklist()]);
+          const blocked = findBlocked(blocklist, result.order.customerPhone);
+          const buyer = { blocked: blocked != null, blockNote: blocked?.note || undefined, delivered: customer?.summary.delivered ?? 0, failed: customer?.summary.failed ?? 0 };
+          if (!(await sendTelegram(leadMessage(result.order, buyer, site)))) console.error("Lead saved; Telegram notification failed.");
         } catch { console.error("Lead saved; Telegram notification unavailable."); }
       });
     }
