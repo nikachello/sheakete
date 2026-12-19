@@ -3,6 +3,8 @@ import { OrderRepository } from "@/repositories/order.repository";
 import { OrderFinancials, PeriodFinancials, ProductResult } from "@/types/financial.types";
 import { ExpenseType } from "@prisma-client";
 import { getSettings } from "@/services/settings/settings.service";
+import { proratedAmount } from "@/lib/expense-proration";
+import { monthBoundsInZone } from "@/lib/time";
 import {
   OrderMoneyFields,
   failedDeliveryCost,
@@ -10,6 +12,22 @@ import {
   orderProductCost,
   orderTotalCost,
 } from "@/lib/order-financials";
+
+/** Reference of the marketing expense the Meta sync keeps per month. */
+const AUTO_AD_EXPENSE = "meta-ads:";
+
+export interface PeriodOptions {
+  /**
+   * For periods that are not whole months: take the matching share of each
+   * month's expenses (10 days of a 30-day month carry a third of the rent).
+   */
+  prorate?: boolean;
+  /**
+   * Ad spend of exactly these days from the Meta sync. When given it replaces
+   * the monthly ad expense the sync books, so a week shows that week's ads.
+   */
+  adSpend?: number | null;
+}
 
 export class FinancialCalculatorService {
   constructor(
@@ -47,7 +65,8 @@ export class FinancialCalculatorService {
    */
   async calculatePeriodFinancials(
     startDate: Date,
-    endDate: Date
+    endDate: Date,
+    options: PeriodOptions = {}
   ): Promise<PeriodFinancials> {
     // Orders delivered in the period (by delivery date)
     const orders = await this.orderRepo.findDeliveredInPeriod(
@@ -103,9 +122,19 @@ export class FinancialCalculatorService {
     const outcomes = orders.length + failed.length;
 
     // Expenses booked to the months of this period (NOT including shipping/additional from orders)
-    const expenses = await this.expenseRepo.findInPeriod(startDate, endDate, await this.getTimeZone());
+    const timeZone = await this.getTimeZone();
+    const booked = await this.expenseRepo.findInPeriod(startDate, endDate, timeZone);
+    const dailyAds = options.adSpend ?? null;
+    const afterEnd = new Date(endDate.getTime() + 1);
+    const expenses = booked
+      .filter((e) => dailyAds == null || !e.reference?.startsWith(AUTO_AD_EXPENSE))
+      .map((e) => {
+        if (!options.prorate) return e;
+        const month = monthBoundsInZone(e.year, e.month, timeZone);
+        return { ...e, amount: proratedAmount({ amount: e.amount, monthStart: month.start, monthEnd: month.end }, startDate, afterEnd) };
+      });
 
-    const marketingExpenses = expenses
+    const marketingExpenses = (dailyAds ?? 0) + expenses
       .filter((e) => !e.isVirtual && e.type === ExpenseType.MARKETING)
       .reduce((sum, e) => sum + e.amount, 0);
 

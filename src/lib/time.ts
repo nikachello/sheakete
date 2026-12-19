@@ -62,6 +62,14 @@ export function monthRangeInZone(
   return { start, end, year, month };
 }
 
+/** [start of month, start of next month) in `tz` for a given calendar month. */
+export function monthBoundsInZone(year: number, month: number, tz: string): { start: Date; end: Date } {
+  return {
+    start: startOfDayInZone(new Date(Date.UTC(year, month - 1, 1, 12)), tz),
+    end: startOfDayInZone(new Date(Date.UTC(year, month, 1, 12)), tz),
+  };
+}
+
 /** The months (1-12 + year) touched by [start, end], in `tz`. */
 export function monthsBetweenInZone(start: Date, end: Date, tz: string): { month: number; year: number }[] {
   const from = yearMonthInZone(start, tz);
