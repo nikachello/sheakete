@@ -11,6 +11,7 @@ import { founderLoanService } from "@/services/expenses/founder-loan.service";
 import type { PeriodFinancials, ProductResult } from "@/types/financial.types";
 import { attachAdSpend, dayInZone, type WithAds } from "@/lib/ad-spend";
 import { adSpendForDays } from "@/services/ads/meta-ads.service";
+import { getUnitEconomics, type UnitEconomics } from "./unit-economics.service";
 
 export type { YearMonth } from "@/lib/months";
 import { acquisitionCosts, cashPlan, type CashPlan } from "@/lib/cash-plan";
@@ -170,6 +171,8 @@ export interface FinanceReport {
   acquisition: { leads: number; confirmed: number; costPerLead: number | null; costPerConfirmed: number | null };
   /** Free cash, how long it lasts, and whether the next purchase is affordable. */
   cash: CashPlan;
+  /** Profit per order, break-even targets, refusals by city, cash cycle, stock turnover, repeat buyers. */
+  unit: UnitEconomics;
   /** Running month only: straight-line month-end estimate at the pace so far. */
   projection: { revenue: number; grossProfit: number; netProfit: number; orderCount: number } | null;
   timeZone: string;
@@ -273,6 +276,11 @@ export async function getFinanceReport(requested: YearMonth | null, now = new Da
     reorderCost: lastPurchase ? purchaseTotals(lastPurchase.lines, lastPurchase.costs, []).total : null,
   });
 
+  const unit = await getUnitEconomics({
+    start: win.start, end: win.end, financials: current, leads: leadCount,
+    stockValue: position.stock + position.withCouriers,
+  });
+
   const sum = (rows: { payer: string; _sum: { amount: number | null } }[], payer?: string) =>
     rows.filter((r) => !payer || r.payer === payer).reduce((t, r) => t + (r._sum.amount ?? 0), 0);
   const blank = (productId: string, title: string): ProductResult => ({
@@ -285,7 +293,7 @@ export async function getFinanceReport(requested: YearMonth | null, now = new Da
     selected: { year: sel.year, month: sel.month, start: sel.start, end: win.end, partial: win.partial },
     comparison: { year: prev.year, month: prev.month, start: win.compareStart, end: win.compareEnd, partial: win.partial },
     current, previous, position, expected, history: sinceFirstMonth(history, firstMonth), months, timeZone,
-    firstMonth, comparable, projection, acquisition, cash,
+    firstMonth, comparable, projection, acquisition, cash, unit,
     stockSpend: {
       period: sum(periodPaid), periodByFounder: sum(periodPaid, "FOUNDER"),
       allTime: sum(allPaid), allTimeByFounder: sum(allPaid, "FOUNDER"),
