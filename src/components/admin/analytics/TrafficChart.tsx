@@ -12,14 +12,14 @@ export function TrafficChart({ data }: { data: DailyTraffic[] }) {
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
           <CartesianGrid stroke="#f4f4f5" vertical={false} />
-          <XAxis dataKey="date" tickFormatter={(date: string) => date.slice(5)} tick={AXIS} tickLine={false} axisLine={{ stroke: "#e4e4e7" }} />
+          <XAxis dataKey="date" tickFormatter={(date: string) => `${date.slice(8, 10)}.${date.slice(5, 7)}`} tick={AXIS} tickLine={false} axisLine={{ stroke: "#e4e4e7" }} />
           <YAxis allowDecimals={false} tick={AXIS} tickLine={false} axisLine={false} />
           <Tooltip
             contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid #e4e4e7", boxShadow: "none" }}
             labelStyle={{ color: "#71717a" }}
           />
-          <Line type="monotone" dataKey="sessions" name="სესია" stroke="#a1a1aa" strokeWidth={1.5} dot={false} isAnimationActive={false} />
-          <Line type="monotone" dataKey="visitors" name="უნიკალური ვიზიტორი" stroke="#18181b" strokeWidth={1.5} dot={false} isAnimationActive={false} />
+          <Line type="linear" dataKey="sessions" name="სესია" stroke="#a1a1aa" strokeWidth={1.5} dot={false} isAnimationActive={false} />
+          <Line type="linear" dataKey="visitors" name="უნიკალური ვიზიტორი" stroke="#18181b" strokeWidth={1.5} dot={false} isAnimationActive={false} />
         </LineChart>
       </ResponsiveContainer>
     </div>
