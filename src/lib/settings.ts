@@ -81,3 +81,22 @@ export type Settings = z.infer<typeof settingsSchema>;
 export type SettingKey = keyof Settings;
 export const SETTING_KEYS = Object.keys(settingsSchema.shape) as SettingKey[];
 export const DEFAULT_SETTINGS: Settings = settingsSchema.parse({});
+
+/** Georgian names of settings, for error messages. */
+export const SETTING_LABELS: Partial<Record<SettingKey, string>> = {
+  shopName: "მაღაზიის სახელი",
+  turnoverTaxRate: "ბრუნვის გადასახადი",
+  timeZone: "დროის სარტყელი",
+  callWithinMinutes: "ახალ ლიდს დავურეკოთ",
+  shipWithinHours: "დადასტურებული გაიგზავნოს",
+  transitAlertDays: "კურიერთან გადამოწმება",
+  remittanceAlertDays: "კურიერის ჩარიცხვა დაგვიანებულია",
+  quietLeadsHours: "ახალი ლიდი არ შემოსულა",
+  noAnswerRetryMinutes: "უპასუხო ლიდი რიგში ბრუნდება",
+  callScript: "ზარის ტექსტი",
+  restockLeadDays: "ახალი შესყიდვა ჩამოდის",
+  originMunicipality: "საიდან იგზავნება ამანათები",
+  defaultUnitWeightKg: "ერთეულის წონა",
+  fallbackDeliveryFee: "საფასური, თუ ადგილი სიაში არ არის",
+  metaAdAccountId: "რეკლამის ანგარიშის ID",
+};

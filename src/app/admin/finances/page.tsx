@@ -352,12 +352,12 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
           <div className="border-t border-zinc-200 px-4 py-3">
             {!r.ads.synced ? (
               <p className="text-caption text-zinc-500">
-                რეკლამა პროდუქტებზე ნაწილდება Meta-ს ჩართვის შემდეგ (<Link href="/admin/settings" className="underline">პარამეტრები</Link>).
+                რეკლამა პროდუქტებზე ნაწილდება Meta-ს ჩართვის შემდეგ (<Link href="/admin/settings?tab=ads" className="underline">პარამეტრები</Link>).
               </p>
             ) : (
               <p className="text-caption text-amber-700">
                 {money(r.ads.unassigned)} რეკლამა კამპანიებზეა, რომლებიც პროდუქტზე არ არის მიბმული.{" "}
-                <Link href="/admin/settings" className="underline">მიაბით პარამეტრებში</Link>
+                <Link href="/admin/settings?tab=ads" className="underline">მიაბით პარამეტრებში</Link>
               </p>
             )}
           </div>

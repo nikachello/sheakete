@@ -152,7 +152,7 @@ export default async function CallsPage() {
       )}
 
       <p className="text-caption text-zinc-500">
-        ტექსტი და ხელახლა ცდის დრო იცვლება <Link href="/admin/settings" className="underline underline-offset-2">პარამეტრებში</Link>.
+        ტექსტი და ხელახლა ცდის დრო იცვლება <Link href="/admin/settings?tab=calls" className="underline underline-offset-2">პარამეტრებში</Link>.
         კომპიუტერზე ზარის ღილაკი ტელეფონს Windows-ის Phone Link-ით გადასცემს.
       </p>
     </Page>
