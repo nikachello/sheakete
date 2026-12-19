@@ -3,8 +3,12 @@ import { prisma } from "@/lib/prisma";
 import { buildCallQueue } from "@/lib/call-queue";
 import { getSettings } from "@/services/settings/settings.service";
 
-/** The call queue, plus what the caller needs to know about the first lead. */
-export async function getCallQueue(now = new Date()) {
+/**
+ * The call queue, plus what the caller needs to know about the lead on the
+ * card: the first one due, or the one picked from the list (`selectedId`),
+ * as long as it is still waiting for a call.
+ */
+export async function getCallQueue(now = new Date(), selectedId?: string) {
   const settings = await getSettings();
   const leads = await prisma.order.findMany({
     where: {
@@ -14,7 +18,9 @@ export async function getCallQueue(now = new Date()) {
     take: 500,
   });
   const queue = buildCallQueue(leads, now, settings.noAnswerRetryMinutes);
-  const current = queue.due[0]?.lead ?? null;
+  const picked = selectedId ? [...queue.due, ...queue.later].find((q) => q.lead.id === selectedId) : undefined;
+  const head = picked ?? queue.due[0] ?? null;
+  const current = head?.lead ?? null;
 
   const [tries, samePhone] = current
     ? await Promise.all([
@@ -31,5 +37,5 @@ export async function getCallQueue(now = new Date()) {
       ])
     : [0, []];
 
-  return { now, settings, queue, current, tries, samePhone };
+  return { now, settings, queue, head, current, tries, samePhone };
 }

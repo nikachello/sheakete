@@ -27,12 +27,16 @@ const REASON_LABELS: Record<QueueReason, string> = {
   retry: "ისევ ცდა",
 };
 
-export default async function CallsPage() {
+export default async function CallsPage({ searchParams }: { searchParams: Promise<{ lead?: string }> }) {
   await requireAdmin();
-  const { now, settings, queue, current, tries, samePhone } = await getCallQueue();
+  const { lead: selectedId } = await searchParams;
+  const { now, settings, queue, head, current, tries, samePhone } = await getCallQueue(new Date(), selectedId);
   const when = (d: Date) =>
     d.toLocaleString("ka-GE", { timeZone: settings.timeZone, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-  const head = queue.due[0];
+  // Everyone waiting except the lead on the card.
+  const upNext = queue.due.filter((q) => q.lead.id !== current?.id);
+  const later = queue.later.filter((q) => q.lead.id !== current?.id);
+  const row = "flex min-h-11 items-center justify-between gap-3 border-b border-zinc-100 px-4 py-1.5 last:border-0 hover:bg-zinc-50 focus-visible:bg-zinc-50 focus-visible:outline-none";
 
   return (
     <Page
@@ -42,8 +46,10 @@ export default async function CallsPage() {
         {queue.later.length > 0 && <>, მოგვიანებით: {queue.later.length}</>}.
         {" "}უპასუხო ლიდი რიგში ბრუნდება {settings.noAnswerRetryMinutes} წუთში.
       </>}
-      className="mx-0 max-w-[760px]"
+      className="mx-0 max-w-[1200px]"
     >
+     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="min-w-0 space-y-5">
       {!current || !head ? (
         <Card>
           <CardContent className="pt-4">
@@ -129,41 +135,58 @@ export default async function CallsPage() {
               </div>
             )}
             <div className="border-t border-zinc-200 pt-3 [&>div]:flex-wrap">
-              <LeadActions lead={current} />
+              <LeadActions lead={current} callScreen next="/admin/calls" />
             </div>
+            <p className="text-caption text-zinc-500">კლავიშები 1–4 იგივე ღილაკებია. შედეგის შემდეგ ბარათზე რიგის შემდეგი ლიდი გამოჩნდება.</p>
           </CardContent>
         </Card>
       )}
+      </div>
 
-      {queue.due.length > 1 && (
+      <div className="min-w-0 space-y-5">
+
+      {upNext.length > 0 && (
         <Card>
-          <CardHeaderRow title={`შემდეგები რიგში · ${queue.due.length - 1}`} />
+          <CardHeaderRow title={`რიგში · ${upNext.length}`} />
           <ol className="border-t border-zinc-200">
-            {queue.due.slice(1, 21).map(({ lead, reason, since }) => (
-              <li key={lead.id} className="flex h-9 items-center justify-between gap-3 border-b border-zinc-100 px-4 last:border-0">
-                <span className="truncate">{lead.customerName} <span className="text-zinc-500">· {lead.productTitle ?? "—"}</span></span>
-                <span className="shrink-0 text-caption text-zinc-500">
-                  {REASON_LABELS[reason]} · {reason === "new" ? `ელოდება ${ageLabel(since, now)}` : when(since)}
-                </span>
+            {upNext.slice(0, 20).map(({ lead, reason, since }) => (
+              <li key={lead.id}>
+                <Link href={`/admin/calls?lead=${lead.id}`} className={row} title="ამ ლიდის გახსნა">
+                  <span className="min-w-0">
+                    <span className="block truncate">{lead.customerName}</span>
+                    <span className="block truncate text-caption text-zinc-500">{lead.productTitle ?? "—"}</span>
+                  </span>
+                  <span className="shrink-0 text-right text-caption text-zinc-500">
+                    {REASON_LABELS[reason]}<br />{reason === "new" ? `ელოდება ${ageLabel(since, now)}` : when(since)}
+                  </span>
+                </Link>
               </li>
             ))}
           </ol>
         </Card>
       )}
 
-      {queue.later.length > 0 && (
+      {later.length > 0 && (
         <Card>
-          <CardHeaderRow title={`მოგვიანებით · ${queue.later.length}`} />
+          <CardHeaderRow title={`მოგვიანებით · ${later.length}`} />
           <ul className="border-t border-zinc-200">
-            {queue.later.slice(0, 20).map(({ lead, reason, since }) => (
-              <li key={lead.id} className="flex h-9 items-center justify-between gap-3 border-b border-zinc-100 px-4 last:border-0">
-                <span className="truncate">{lead.customerName}</span>
-                <span className="shrink-0 text-caption text-zinc-500">{REASON_LABELS[reason]} · {when(since)}</span>
+            {later.slice(0, 20).map(({ lead, reason, since }) => (
+              <li key={lead.id}>
+                <Link href={`/admin/calls?lead=${lead.id}`} className={row} title="ახლავე დარეკვა">
+                  <span className="truncate">{lead.customerName}</span>
+                  <span className="shrink-0 text-caption text-zinc-500">{REASON_LABELS[reason]} · {when(since)}</span>
+                </Link>
               </li>
             ))}
           </ul>
         </Card>
       )}
+
+      {selectedId && current?.id === selectedId && queue.due[0] && queue.due[0].lead.id !== selectedId && (
+        <Button asChild variant="outline" className="w-full"><Link href="/admin/calls">რიგის პირველზე დაბრუნება</Link></Button>
+      )}
+      </div>
+     </div>
 
       <p className="text-caption text-zinc-500">
         ტექსტი და ხელახლა ცდის დრო იცვლება <Link href="/admin/settings?tab=calls" className="underline underline-offset-2">პარამეტრებში</Link>.
