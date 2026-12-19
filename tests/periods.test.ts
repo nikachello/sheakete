@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { daysIn, rangeWindow, resolvePeriod } from "../src/lib/periods";
+import { daysIn, presetDays, rangeWindow, resolvePeriod } from "../src/lib/periods";
 import { proratedAmount } from "../src/lib/expense-proration";
 
 const TZ = "Asia/Tbilisi"; // UTC+4: a day starts at 20:00 UTC the day before
@@ -76,4 +76,11 @@ test("a monthly expense is shared by days", () => {
   assert.equal(proratedAmount(rent, d("2026-11-01T00:00:00Z"), d("2027-01-15T00:00:00Z")), 300);
   // no overlap
   assert.equal(proratedAmount(rent, d("2026-10-01T00:00:00Z"), d("2026-11-01T00:00:00Z")), 0);
+});
+
+test("presetDays: first and last day of a preset, both included", () => {
+  assert.deepEqual(presetDays("today", "2026-12-19"), { from: "2026-12-19", to: "2026-12-19" });
+  assert.deepEqual(presetDays("yesterday", "2026-12-01"), { from: "2026-11-30", to: "2026-11-30" });
+  assert.deepEqual(presetDays("7d", "2026-12-19"), { from: "2026-12-13", to: "2026-12-19" });
+  assert.deepEqual(presetDays("30d", "2026-01-05"), { from: "2025-12-07", to: "2026-01-05" });
 });

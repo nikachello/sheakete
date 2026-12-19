@@ -1,13 +1,13 @@
 import { RefreshCw } from "lucide-react";
 import { requireAdmin } from "@/lib/admin-auth";
 import { analyticsSigningKey } from "@/lib/site-analytics/identity";
-import { rangeLabels } from "@/lib/site-analytics/range";
 import { readSiteAnalytics } from "@/services/analytics/site-analytics.service";
 import { TrafficChart } from "@/components/admin/analytics/TrafficChart";
 import { formatMoney } from "@/lib/money";
 import { Page, EmptyState } from "@/components/admin/ui/page";
-import { Stat, StatGrid } from "@/components/admin/ui/stat";
-import { SegmentLink } from "@/components/admin/ui/segmented";
+import { Change, Stat, StatGrid } from "@/components/admin/ui/stat";
+import { PeriodPicker } from "@/components/admin/finances/PeriodPicker";
+import { formatDate } from "@/lib/format-date";
 import { Banner } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardHeaderRow, CardTitle } from "@/components/ui/card";
@@ -51,26 +51,43 @@ function SimpleTable({ head, rows, empty, first = "max-w-[320px]" }: {
   );
 }
 
-export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
+export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ range?: string; from?: string; to?: string }> }) {
   await requireAdmin();
-  const { range } = await searchParams;
-  const report = await readSiteAnalytics(range);
-  const activeRange = report.period.range;
+  const report = await readSiteAnalytics(await searchParams);
+  const { period } = report;
+  const query = period.range ? `range=${period.range}` : `from=${period.from}&to=${period.to}`;
+  const previous = report.ready ? report.previous : null;
+  type Totals = NonNullable<typeof previous>;
+  /** Change against the equally long stretch before, under a figure. */
+  const vs = (pick: (t: Totals) => number) => {
+    if (!report.ready || !previous) return null;
+    const before = pick(previous);
+    return (
+      <div className="mt-0.5 text-caption text-zinc-500">
+        <Change value={before > 0 ? ((pick(report) - before) / before) * 100 : null} /> წინა პერიოდთან
+      </div>
+    );
+  };
   return (
     <Page
       title="საიტის ანალიტიკა"
       subtitle="საიტის ვიზიტები და მათგან მიღებული შეკვეთები. თარიღები თბილისის დროით."
-      actions={
+      actions={<>
         <Button variant="outline" asChild>
-          <a href={`/admin/analytics?range=${activeRange}`}><RefreshCw />განახლება</a>
+          <a href={`/admin/analytics?${query}`}><RefreshCw />განახლება</a>
         </Button>
-      }
+        <PeriodPicker
+          key={query} path="/admin/analytics" today={period.today} oldest={period.oldest}
+          range={{ preset: period.range, from: period.from, to: period.to }}
+        />
+      </>}
     >
-      <nav aria-label="პერიოდი" className="flex flex-wrap items-center gap-0.5">
-        {Object.entries(rangeLabels).map(([value, label]) => (
-          <SegmentLink key={value} href={`/admin/analytics?range=${value}`} active={activeRange === value}>{label}</SegmentLink>
-        ))}
-      </nav>
+      <p className="text-caption text-zinc-500">
+        {period.from === period.to ? formatDate(period.start) : `${formatDate(period.start)} – ${formatDate(new Date(period.end.getTime() - 1))}`}
+        {previous
+          ? ` · შედარება: ${formatDate(period.compareStart)} – ${formatDate(new Date(period.compareEnd.getTime() - 1))}`
+          : report.ready ? " · წინა პერიოდში მონაცემი არ არის, შესადარებელი არაფერია" : ""}
+      </p>
 
       {!report.ready ? (
         <Banner tone="warning" title="ანალიტიკა ჯერ არ მუშაობს">
@@ -82,10 +99,10 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         )}
 
         <StatGrid>
-          <Stat label="უნიკალური ვიზიტორი" value={number(report.traffic.visitors)} hint="სხვადასხვა ბრაუზერი ამ პერიოდში" />
-          <Stat label="სესია" value={number(report.traffic.sessions)} hint="ახალი სესია 30 წუთიანი უმოქმედობის შემდეგ" />
-          <Stat label="გვერდის ნახვა" value={number(report.traffic.pageViews)} hint="საჯარო გვერდების ჩატვირთვები" />
-          <Stat label="პროდუქტის ნახვა" value={number(report.traffic.productViews)} hint="პროდუქტის გვერდების ნახვები" />
+          <Stat label="უნიკალური ვიზიტორი" value={number(report.traffic.visitors)} hint="სხვადასხვა ბრაუზერი ამ პერიოდში">{vs((t) => t.traffic.visitors)}</Stat>
+          <Stat label="სესია" value={number(report.traffic.sessions)} hint="ახალი სესია 30 წუთიანი უმოქმედობის შემდეგ">{vs((t) => t.traffic.sessions)}</Stat>
+          <Stat label="გვერდის ნახვა" value={number(report.traffic.pageViews)} hint="საჯარო გვერდების ჩატვირთვები">{vs((t) => t.traffic.pageViews)}</Stat>
+          <Stat label="პროდუქტის ნახვა" value={number(report.traffic.productViews)} hint="პროდუქტის გვერდების ნახვები">{vs((t) => t.traffic.productViews)}</Stat>
         </StatGrid>
 
         <Card>
@@ -102,13 +119,13 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         </Card>
 
         <StatGrid>
-          <Stat label="ლიდი საიტიდან" value={number(report.sales.leads)} hint="საიტის ფორმით გამოგზავნილი" />
-          <Stat label="დადასტურებული შეკვეთა" value={number(report.sales.confirmed)} hint="ამ ლიდებიდან, მოგვიანებით გაუქმებულიც" />
-          <Stat label="ლიდის კონვერსია" value={`${report.leadRate.toFixed(1)}%`} hint="სესიები ლიდით ÷ ყველა სესია" />
-          <Stat label="შეკვეთის კონვერსია" value={`${report.confirmedRate.toFixed(1)}%`} hint="სესიები შეკვეთით ÷ ყველა სესია" />
-          <Stat label="დადასტურებულის ღირებულება" value={money(report.sales.confirmedValue)} hint="დაბრუნებებამდე და გაუქმებამდე" />
+          <Stat label="ლიდი საიტიდან" value={number(report.sales.leads)} hint="საიტის ფორმით გამოგზავნილი">{vs((t) => t.sales.leads)}</Stat>
+          <Stat label="დადასტურებული შეკვეთა" value={number(report.sales.confirmed)} hint="ამ ლიდებიდან, მოგვიანებით გაუქმებულიც">{vs((t) => t.sales.confirmed)}</Stat>
+          <Stat label="ლიდის კონვერსია" value={`${report.leadRate.toFixed(1)}%`} hint="სესიები ლიდით ÷ ყველა სესია">{vs((t) => t.leadRate)}</Stat>
+          <Stat label="შეკვეთის კონვერსია" value={`${report.confirmedRate.toFixed(1)}%`} hint="სესიები შეკვეთით ÷ ყველა სესია">{vs((t) => t.confirmedRate)}</Stat>
+          <Stat label="დადასტურებულის ღირებულება" value={money(report.sales.confirmedValue)} hint="დაბრუნებებამდე და გაუქმებამდე">{vs((t) => t.sales.confirmedValue)}</Stat>
           <Stat label="მიღებული თანხა" value={money(report.sales.collectedRevenue)} hint="მიტანილი და ჩარიცხული ამ ლიდებიდან" />
-          <Stat label="საშუალო შეკვეთა" value={money(report.averageConfirmedOrder)} hint="მთლიანი შეკვეთის თანხა" />
+          <Stat label="საშუალო შეკვეთა" value={money(report.averageConfirmedOrder)} hint="მთლიანი შეკვეთის თანხა">{vs((t) => t.averageConfirmedOrder)}</Stat>
           <Stat
             label="მიტანილი / გაუქმებული / დაბრუნებული"
             value={`${report.sales.delivered} / ${report.sales.cancelled} / ${report.sales.returned}`}

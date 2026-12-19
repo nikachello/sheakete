@@ -51,10 +51,21 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-labels";
 import { STAGE_LABELS } from "@/lib/orders/stages";
+import { PRESET_LABELS, RANGE_PRESETS, presetDays, type RangePreset } from "@/lib/periods";
+import { dayInZone } from "@/lib/ad-spend";
 
-type DateRangeFilter = [Date | undefined, Date | undefined];
+const CUSTOM = "custom";
+type PeriodChoice = "" | RangePreset | typeof CUSTOM;
 
-export function OrdersTableComplete({ orders }: { orders: Order[] }) {
+/** Only digits, without the country code: "+995 555 12 34 56" and "555123456" are the same number. */
+const phoneDigits = (s: string) => s.replace(/\D/g, "").replace(/^995/, "");
+
+export function OrdersTableComplete({ orders, today, timeZone }: {
+  orders: Order[];
+  /** Today in the shop's time zone, "YYYY-MM-DD". */
+  today: string;
+  timeZone: string;
+}) {
   const [pagination, setPagination] = useState({
     pageIndex: 0,
     pageSize: 50,
@@ -86,8 +97,22 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
   const [activePreset, setActivePreset] = useState<string | null>(null);
   const [showExportMenu, setShowExportMenu] = useState(false);
 
+  // The period applies before everything else, so the tab counts and the totals follow it.
+  const [periodChoice, setPeriodChoice] = useState<PeriodChoice>("");
+  const [customDays, setCustomDays] = useState({ from: "", to: "" });
+  const days = useMemo(
+    () => (periodChoice === "" ? null : periodChoice === CUSTOM ? customDays : presetDays(periodChoice, today)),
+    [periodChoice, customDays, today],
+  );
+
   const enrichedOrders = useMemo(() => {
-    return orders.map((order) => ({
+    const inPeriod = days && (days.from || days.to)
+      ? orders.filter((o) => {
+          const day = dayInZone(new Date(o.createdAt), timeZone);
+          return (!days.from || day >= days.from) && (!days.to || day <= days.to);
+        })
+      : orders;
+    return inPeriod.map((order) => ({
       ...order,
       // Same rules as the Finances page: only delivered orders earn, a parcel
       // that came back costs the courier fees, everything else is 0 for now.
@@ -99,7 +124,7 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
             : 0,
       revenue: order.status === "DELIVERED" ? orderGrossRevenue(order) : 0,
     }));
-  }, [orders]);
+  }, [orders, timeZone, days]);
 
   const table = useReactTable({
     data: enrichedOrders,
@@ -136,9 +161,10 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
         row.original.address,
         row.original.id,
       ];
-      return searchableFields.some((field) =>
-        field?.toLowerCase().includes(search)
-      );
+      if (searchableFields.some((field) => field?.toLowerCase().includes(search))) return true;
+      // A phone typed with spaces, dashes or +995 still finds the order.
+      const digits = /^[\d\s+()-]+$/.test(search) ? phoneDigits(search) : "";
+      return digits.length >= 3 && phoneDigits(row.original.customerPhone ?? "").includes(digits);
     },
   });
 
@@ -200,7 +226,7 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
     setShowExportMenu(false);
   };
 
-  const counts = useMemo(() => presetCounts(orders), [orders]);
+  const counts = useMemo(() => presetCounts(enrichedOrders), [enrichedOrders]);
 
   // ── Bulk actions on ticked orders ──
   const selected = useMemo(() => enrichedOrders.filter((o) => rowSelection[o.id]), [enrichedOrders, rowSelection]);
@@ -269,6 +295,21 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
           )}
         </div>
 
+        {periodChoice === CUSTOM && (
+          <>
+            <Input type="date" className="w-auto" aria-label="თარიღიდან" value={customDays.from} max={customDays.to || today}
+              onChange={(e) => { setCustomDays((d) => ({ ...d, from: e.target.value })); setPagination((p) => ({ ...p, pageIndex: 0 })); }} />
+            <Input type="date" className="w-auto" aria-label="თარიღამდე" value={customDays.to} min={customDays.from} max={today}
+              onChange={(e) => { setCustomDays((d) => ({ ...d, to: e.target.value })); setPagination((p) => ({ ...p, pageIndex: 0 })); }} />
+          </>
+        )}
+        <NativeSelect className="w-auto" aria-label="პერიოდი" value={periodChoice}
+          onChange={(e) => { setPeriodChoice(e.target.value as PeriodChoice); setPagination((p) => ({ ...p, pageIndex: 0 })); }}>
+          <option value="">ყველა დრო</option>
+          {RANGE_PRESETS.map((p) => <option key={p} value={p}>{PRESET_LABELS[p]}</option>)}
+          <option value={CUSTOM}>თარიღების არჩევა</option>
+        </NativeSelect>
+
         <Button variant="outline" onClick={() => setShowFilters(!showFilters)} aria-expanded={showFilters}
           className={cn(showFilters && "bg-zinc-100")}>
           <SlidersHorizontal />
@@ -312,7 +353,7 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
 
       {/* Filters */}
       {showFilters && (
-        <div className="grid gap-3 border-t border-zinc-200 bg-zinc-50 px-3 py-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid gap-3 border-t border-zinc-200 bg-zinc-50 px-3 py-3 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="სტატუსი">
             <NativeSelect
               value={(table.getColumn("status")?.getFilterValue() as string) ?? ""}
@@ -355,26 +396,6 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
               ))}
             </NativeSelect>
           </Field>
-          <Field label="თარიღიდან">
-            <Input
-              type="date"
-              onChange={(e) => {
-                const value = e.target.value;
-                table.getColumn("createdAt")?.setFilterValue((old: DateRangeFilter | undefined) => [value ? new Date(value) : undefined, old?.[1]]);
-                setActivePreset(null);
-              }}
-            />
-          </Field>
-          <Field label="თარიღამდე">
-            <Input
-              type="date"
-              onChange={(e) => {
-                const value = e.target.value;
-                table.getColumn("createdAt")?.setFilterValue((old: DateRangeFilter | undefined) => [old?.[0], value ? new Date(value) : undefined]);
-                setActivePreset(null);
-              }}
-            />
-          </Field>
           <Field label="ტიპი">
             <NativeSelect
               value={(table.getColumn("type")?.getFilterValue() as string) ?? ""}
@@ -389,7 +410,7 @@ export function OrdersTableComplete({ orders }: { orders: Order[] }) {
             </NativeSelect>
           </Field>
           {filterCount > 0 && (
-            <div className="sm:col-span-3 lg:col-span-6">
+            <div className="sm:col-span-2 lg:col-span-4">
               <Button variant="link" size="sm" onClick={() => { setColumnFilters([]); setActivePreset(null); }}>
                 ფილტრების გასუფთავება
               </Button>

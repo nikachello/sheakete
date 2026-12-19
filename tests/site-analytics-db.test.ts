@@ -33,7 +33,7 @@ test("PostgreSQL report deduplicates sessions and separates booked value from co
       ('manual', '2026-11-11 10:00:00', NULL, 'ORDER', 'DELIVERED', 100, 100, 'COLLECTED', NULL, 'tool', 'Tool'),
       ('older', '2026-10-01 10:00:00', 'submit-old', 'ORDER', 'DELIVERED', 100, 100, 'COLLECTED', 'session-a1', 'tool', 'Tool')`);
     const db = { $queryRaw: async (sql: Prisma.Sql) => (await client.query(sql.text, sql.values)).rows } as unknown as NonNullable<Parameters<typeof readSiteAnalytics>[1]>;
-    const report = await readSiteAnalytics("7", db, new Date("2026-11-11T12:00:00Z"));
+    const report = await readSiteAnalytics({ range: "7" }, db, new Date("2026-11-11T12:00:00Z"));
     assert.ok(report.ready);
     if (!report.ready) return;
     assert.deepEqual(report.traffic, { visitors: 2, sessions: 3, pageViews: 4, productViews: 2 });
