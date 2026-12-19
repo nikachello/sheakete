@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Card, CardContent, CardHeaderRow } from "@/components/ui/card";
 import { Banner } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { formatDateTime } from "@/lib/format-date";
 
 export function CourierPlacesCard({ active, lastSyncedAt, url }: { active: number; lastSyncedAt: string | null; url: string }) {
   const [busy, setBusy] = useState(false);
@@ -35,7 +36,7 @@ export function CourierPlacesCard({ active, lastSyncedAt, url }: { active: numbe
         {active > 0 ? (
           <p>
             <span className="font-bold tabular-nums">{active}</span> აქტიური ადგილი
-            {lastSyncedAt && <span className="text-zinc-500">, ბოლო განახლება {new Date(lastSyncedAt).toLocaleString("ka-GE")}</span>}
+            {lastSyncedAt && <span className="text-zinc-500">, ბოლო განახლება {formatDateTime(lastSyncedAt)}</span>}
           </p>
         ) : (
           <Banner tone="warning">სია ჯერ არ არის ჩამოტვირთული. დააჭირეთ განახლებას.</Banner>

@@ -18,6 +18,8 @@ export interface Lead {
   notes?: string | null;
   /** When to call back (set while status is CALLBACK). */
   followUpAt?: Date | null;
+  /** Where one undo goes back to (a cancelled lead can be reopened). */
+  previousStatus?: OrderStatus | null;
 }
 
 export type { CreateLeadInput } from "@/validations/lead.validation";

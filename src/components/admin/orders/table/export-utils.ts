@@ -1,6 +1,7 @@
 "use client";
 
 import { Order } from "@prisma-client";
+import { formatDate, formatDateTime } from "@/lib/format-date";
 
 type EnrichedOrder = Order & {
   profit: number;
@@ -45,8 +46,8 @@ export function exportToCSV(
 
     return [
       order.id,
-      date.toLocaleDateString("ka-GE"),
-      date.toLocaleTimeString("ka-GE"),
+      formatDate(date),
+      formatDateTime(date).slice(11),
       order.customerName,
       order.customerPhone,
       order.productTitle || "",
@@ -157,7 +158,7 @@ export function generateSummaryReport(orders: EnrichedOrder[]): string {
 
   return `
 შეკვეთების ანგარიში
-გენერირებულია: ${new Date().toLocaleString("ka-GE")}
+გენერირებულია: ${formatDateTime(new Date())}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ზოგადი სტატისტიკა

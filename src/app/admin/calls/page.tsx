@@ -47,6 +47,13 @@ export default async function CallsPage() {
               ახლა დასარეკი არავინაა.
               {queue.later[0] && <> შემდეგი: {queue.later[0].lead.customerName}, {when(queue.later[0].since)}.</>}
             </EmptyState>
+            <div className="mt-2 rounded-lg bg-zinc-50 px-3 py-2.5">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <p className="text-caption text-zinc-500">ზარის ტექსტი</p>
+                <Link href="/admin/settings?tab=calls" className="text-caption text-zinc-500 underline underline-offset-2 hover:text-zinc-900">შეცვლა</Link>
+              </div>
+              <p className="whitespace-pre-line text-zinc-700">{settings.callScript || "ტექსტი არ არის დაწერილი."}</p>
+            </div>
           </CardContent>
         </Card>
       ) : (
@@ -103,7 +110,10 @@ export default async function CallsPage() {
             )}
             {settings.callScript && (
               <div className="rounded-lg bg-zinc-50 px-3 py-2.5">
-                <p className="mb-1 text-caption text-zinc-500">რა ვუთხრა</p>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <p className="text-caption text-zinc-500">რა ვუთხრა</p>
+                  <Link href="/admin/settings?tab=calls" className="text-caption text-zinc-500 underline underline-offset-2 hover:text-zinc-900">ტექსტის შეცვლა</Link>
+                </div>
                 <p className="whitespace-pre-line">
                   {fillScript(settings.callScript, {
                     name: current.customerName,
@@ -152,7 +162,7 @@ export default async function CallsPage() {
       )}
 
       <p className="text-caption text-zinc-500">
-        ტექსტი და ხელახლა ცდის დრო იცვლება <Link href="/admin/settings" className="underline underline-offset-2">პარამეტრებში</Link>.
+        ტექსტი და ხელახლა ცდის დრო იცვლება <Link href="/admin/settings?tab=calls" className="underline underline-offset-2">პარამეტრებში</Link>.
         კომპიუტერზე ზარის ღილაკი ტელეფონს Windows-ის Phone Link-ით გადასცემს.
       </p>
     </Page>

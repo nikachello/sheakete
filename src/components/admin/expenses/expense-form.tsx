@@ -17,6 +17,7 @@ import { Field, NativeSelect } from "@/components/admin/ui/field";
 import { Segmented } from "@/components/admin/ui/segmented";
 import { ExpenseType } from "@prisma-client";
 import { createExpense } from "@/actions/admin/expenses-actions";
+import { monthKey, monthName, parseYearMonth } from "@/lib/months";
 
 type Payer = "company" | "founder";
 
@@ -30,8 +31,11 @@ type ExpenseFormState = {
 
 const EMPTY: ExpenseFormState = { type: ExpenseType.OTHER, amount: "", description: "", reference: "", payer: "company" };
 
-export function ExpenseForm() {
+type YM = { year: number; month: number };
+
+export function ExpenseForm({ months, defaultMonth }: { months: YM[]; defaultMonth: YM }) {
   const [open, setOpen] = useState(false);
+  const [period, setPeriod] = useState(monthKey(defaultMonth));
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<ExpenseFormState>(EMPTY);
 
@@ -39,14 +43,14 @@ export function ExpenseForm() {
     e.preventDefault();
     setLoading(true);
 
-    const now = new Date();
+    const ym = parseYearMonth(period) ?? defaultMonth;
     const result = await createExpense({
       type: formData.type,
       amount: parseFloat(formData.amount),
       description: formData.description || undefined,
       reference: formData.reference || undefined,
-      month: now.getMonth() + 1,
-      year: now.getFullYear(),
+      month: ym.month,
+      year: ym.year,
       isVirtual: false,
       payer: formData.payer,
     });
@@ -63,7 +67,7 @@ export function ExpenseForm() {
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) setPeriod(monthKey(defaultMonth)); }}>
       <DialogTrigger asChild>
         <Button><Plus />ხარჯის დამატება</Button>
       </DialogTrigger>
@@ -87,6 +91,12 @@ export function ExpenseForm() {
                 <option value={ExpenseType.LOGISTICS}>ლოჯისტიკა</option>
                 <option value={ExpenseType.TAX}>საგადასახადო</option>
                 <option value={ExpenseType.OTHER}>სხვა</option>
+              </NativeSelect>
+            </Field>
+
+            <Field label="რომელი თვის ხარჯია">
+              <NativeSelect value={period} onChange={(e) => setPeriod(e.target.value)}>
+                {months.map((m) => <option key={monthKey(m)} value={monthKey(m)}>{monthName(m.year, m.month)}</option>)}
               </NativeSelect>
             </Field>
 

@@ -235,12 +235,22 @@ export async function getFinanceReport(requested: YearMonth | null, now = new Da
   ]);
   // Acquisition: leads that came in and orders confirmed during the period.
   const incoming: Prisma.OrderWhereInput = { OR: [{ type: "LEAD" }, { submissionId: { not: null } }] };
-  const [leadCount, confirmedRows, lastPurchase] = await Promise.all([
+  const [leadCount, loggedConfirmations, unloggedConfirmations, lastPurchase] = await Promise.all([
     prisma.order.count({ where: { ...incoming, createdAt: { gte: win.start, lt: win.end } } }),
     prisma.orderEvent.findMany({
       where: { kind: "STAGE_CHANGED", toStatus: OrderStatus.CONFIRMED, createdAt: { gte: win.start, lt: win.end } },
       distinct: ["orderId"],
       select: { orderId: true },
+    }),
+    // Site orders confirmed before the order history was kept have no confirmation
+    // event: count them by the day they came in, so older months don't read 0.
+    prisma.order.count({
+      where: {
+        type: "ORDER",
+        submissionId: { not: null },
+        createdAt: { gte: win.start, lt: win.end },
+        events: { none: { kind: "STAGE_CHANGED", toStatus: OrderStatus.CONFIRMED } },
+      },
     }),
     prisma.purchase.findFirst({
       where: { status: { not: PurchaseStatus.CANCELLED } },
@@ -250,8 +260,8 @@ export async function getFinanceReport(requested: YearMonth | null, now = new Da
   ]);
   const acquisition = {
     leads: leadCount,
-    confirmed: confirmedRows.length,
-    ...acquisitionCosts(current.marketingExpenses, leadCount, confirmedRows.length),
+    confirmed: loggedConfirmations.length + unloggedConfirmations,
+    ...acquisitionCosts(current.marketingExpenses, leadCount, loggedConfirmations.length + unloggedConfirmations),
   };
   const periodDays = Math.max(1, (win.end.getTime() - win.start.getTime()) / 86_400_000);
   const cash = cashPlan({

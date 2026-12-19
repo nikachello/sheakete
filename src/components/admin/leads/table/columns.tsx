@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { X } from "lucide-react";
 import { toast } from "sonner";
 import { cancelLead, markAsNoAnswer, scheduleCallback } from "@/actions/admin/leads-actions";
+import { undoOrderStage } from "@/actions/admin/orders-actions";
 import { useState } from "react";
 import { OrderFormDialog } from "@/components/admin/orders/OrderFormDialog";
 import { OrderHistoryButton } from "@/components/admin/orders/OrderHistoryDialog";
@@ -22,9 +23,10 @@ import {
 } from "@/components/ui/dialog";
 import { formatMoney } from "@/lib/money";
 import { CANCEL_REASONS, OTHER_REASON } from "@/lib/orders/cancel-reasons";
+import { formatDate, formatDateTime } from "@/lib/format-date";
 
 const formatWhen = (d: Date) =>
-  d.toLocaleString("ka-GE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  formatDateTime(d, { year: false });
 
 const StatusBadge = ({ lead }: { lead: Lead }) => {
   const due = lead.status === "CALLBACK" && lead.followUpAt ? new Date(lead.followUpAt) : null;
@@ -179,6 +181,19 @@ export function LeadActions({ lead }: { lead: Lead }) {
 
   const handleNoAnswer = () => run(() => markAsNoAnswer(lead.id));
 
+  if (lead.status === "CANCELLED" && lead.previousStatus) {
+    return (
+      <Button size="sm" variant="outline" loading={busy} title="ლიდი ისევ დასარეკ სიაში დაბრუნდება"
+        onClick={() => run(async () => {
+          const res = await undoOrderStage(lead.id);
+          if (res.success) toast.success("ლიდი აღდგა");
+          return res;
+        })}>
+        აღდგენა
+      </Button>
+    );
+  }
+
   if (lead.status === "CONFIRMED" || lead.status === "CANCELLED") {
     return <span className="text-zinc-400">—</span>;
   }
@@ -296,7 +311,7 @@ export const leadColumns: ColumnDef<Lead>[] = [
     cell: ({ row }) => {
       const date = new Date(row.getValue("createdAt"));
       return (
-        <span className="text-zinc-600">{date.toLocaleDateString("ka-GE")}</span>
+        <span className="text-zinc-600">{formatDate(date)}</span>
       );
     },
   },

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { CourierZone } from "@prisma-client";
 import { requireAdmin } from "@/lib/admin-auth";
-import type { Settings } from "@/lib/settings";
+import { SETTING_LABELS, type SettingKey, type Settings } from "@/lib/settings";
 import type { CourierPlace, CourierRateRow } from "@/lib/courier";
 import { getSettings, saveSettings as saveSettingsRows } from "@/services/settings/settings.service";
 import {
@@ -68,6 +68,12 @@ export async function saveSettings(patch: Partial<Settings>): Promise<Result> {
     revalidateSettings();
     return { success: true };
   } catch (e) {
+    // Name the field, so a bad value is easy to find.
+    if (e instanceof z.ZodError) {
+      const key = e.issues[0]?.path[0] as SettingKey | undefined;
+      const label = key ? SETTING_LABELS[key] ?? key : null;
+      return { success: false, error: label ? `„${label}“: მნიშვნელობა დაუშვებელია` : "არასწორი მნიშვნელობა" };
+    }
     return fail(e, "პარამეტრები ვერ შეინახა");
   }
 }

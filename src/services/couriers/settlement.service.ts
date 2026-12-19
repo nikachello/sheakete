@@ -104,7 +104,16 @@ export async function listSettlements() {
     const expected = r.direction === SettlementDirection.FROM_COURIER && r.orders.length
       ? Math.round(r.orders.reduce((s, o) => s + expectedTransfer(o as LedgerOrder, r.feesDeducted), 0) * 100) / 100
       : null;
-    return { ...r, expected, gap: expected == null ? null : Math.round((r.totalAmount - expected) * 100) / 100 };
+    return {
+      ...r,
+      orders: r.orders.map((o) => ({
+        ...o,
+        net: expectedTransfer(o as LedgerOrder, true),
+        gross: expectedTransfer(o as LedgerOrder, false),
+      })),
+      expected,
+      gap: expected == null ? null : Math.round((r.totalAmount - expected) * 100) / 100,
+    };
   });
 }
 
@@ -181,6 +190,99 @@ export async function createSettlement(input: SettlementInput) {
       });
     }
     return settlement;
+  });
+}
+
+export interface SettlementUpdate {
+  id: string;
+  amount: number;
+  date: Date;
+  feesDeducted: boolean;
+  bankReference: string | null;
+  notes: string | null;
+  /** FROM_COURIER only: the full list of orders this transfer covers after the edit. */
+  orderIds: string[];
+}
+
+/**
+ * Corrects a recorded transfer or payment: its amount, date, reference and, for a transfer,
+ * which orders it covers. Its bank record follows; removed orders become unsettled again.
+ */
+export async function updateSettlement(input: SettlementUpdate) {
+  await prisma.$transaction(async (tx) => {
+    const settlement = await tx.remittance.findUnique({
+      where: { id: input.id },
+      include: { courier: true, orders: { select: { id: true } } },
+    });
+    if (!settlement) throw new SettlementError("ჩანაწერი ვერ მოიძებნა");
+    const from = settlement.direction === SettlementDirection.FROM_COURIER;
+    const courierName = settlement.courier?.name ?? "კურიერი";
+
+    await tx.remittance.update({
+      where: { id: input.id },
+      data: {
+        totalAmount: input.amount, dateReceived: input.date, feesDeducted: from ? input.feesDeducted : false,
+        bankReference: input.bankReference, notes: input.notes,
+      },
+    });
+    await tx.bankTransaction.updateMany({
+      where: { remittanceId: input.id },
+      data: {
+        amount: input.amount,
+        createdAt: input.date,
+        note: `${from ? "ჩარიცხვა კურიერისგან" : "გადახდა კურიერს"}: ${courierName}${input.bankReference ? ` · ${input.bankReference}` : ""}`,
+      },
+    });
+
+    if (!from) return;
+    const current = new Set(settlement.orders.map((o) => o.id));
+    const wanted = new Set(input.orderIds);
+    const removed = [...current].filter((id) => !wanted.has(id));
+    const added = [...wanted].filter((id) => !current.has(id));
+    const label = `${formatMoney(input.amount)}, ${input.date.toLocaleDateString("ka-GE")}`;
+
+    if (removed.length) {
+      await tx.order.updateMany({
+        where: { id: { in: removed }, paymentStatus: PaymentStatus.SETTLED },
+        data: { paymentStatus: PaymentStatus.COLLECTED },
+      });
+      await tx.order.updateMany({ where: { id: { in: removed }, remittanceId: input.id }, data: { remittanceId: null } });
+      await tx.orderEvent.createMany({
+        data: removed.map((orderId) => ({
+          orderId, kind: "EDITED" as const, actor: "admin", summary: `ამოღებულია ჩარიცხვიდან (${label})`,
+        })),
+      });
+    }
+
+    if (added.length) {
+      if (!settlement.courier) throw new SettlementError("ამ ჩანაწერს კურიერი არ აქვს");
+      const orders = await tx.order.findMany({
+        where: { id: { in: added }, ...courierOrders(settlement.courier), status: { in: SETTLEABLE }, remittanceId: null },
+        select: LEDGER_FIELDS,
+      });
+      if (orders.length !== added.length) {
+        throw new SettlementError("ზოგი შეკვეთა უკვე სხვა ჩარიცხვაშია ან სხვა კურიერისაა. განაახლეთ გვერდი.");
+      }
+      const linked = await tx.order.updateMany({
+        where: { id: { in: added }, remittanceId: null },
+        data: { remittanceId: input.id },
+      });
+      if (linked.count !== added.length) throw new SettlementError("შეკვეთები ერთდროულად შეიცვალა. სცადეთ თავიდან.");
+      await tx.order.updateMany({
+        where: { id: { in: added }, paymentStatus: PaymentStatus.COLLECTED },
+        data: { paymentStatus: PaymentStatus.SETTLED },
+      });
+      await tx.orderEvent.createMany({
+        data: orders.map((o) => {
+          const amount = expectedTransfer(o as LedgerOrder, input.feesDeducted);
+          return {
+            orderId: o.id, kind: "SETTLED" as const, actor: "admin",
+            summary: `${courierName}: ${formatMoney(amount)}${input.bankReference ? ` · ${input.bankReference}` : ""}`,
+            data: { remittanceId: input.id, amount },
+          };
+        }),
+      });
+    }
   });
 }
 

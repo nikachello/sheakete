@@ -18,16 +18,24 @@ import { Page, EmptyState } from "@/components/admin/ui/page";
 import { Stat, StatGrid } from "@/components/admin/ui/stat";
 
 import { getSettings } from "@/services/settings/settings.service";
-import { yearMonthInZone } from "@/lib/time";
+import { monthRangeInZone } from "@/lib/time";
+import { MonthPicker } from "@/components/admin/finances/MonthPicker";
 import { formatMoney } from "@/lib/money";
-import { monthName } from "@/lib/months";
+import { monthName, parseYearMonth } from "@/lib/months";
 import { expenseTypeLabel } from "@/lib/expense-labels";
 
 export const dynamic = "force-dynamic";
 
-export default async function ExpensesPage() {
-  // This month in the shop's time zone (the server runs in UTC).
-  const { month, year } = yearMonthInZone(new Date(), (await getSettings()).timeZone);
+export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+  // Months in the shop's time zone (the server runs in UTC): this one and the 23 before.
+  const { timeZone } = await getSettings();
+  const now = new Date();
+  const months = Array.from({ length: 24 }, (_, i) => {
+    const r = monthRangeInZone(now, timeZone, -i);
+    return { year: r.year, month: r.month };
+  });
+  const asked = parseYearMonth((await searchParams).month);
+  const { month, year } = asked && months.some((m) => m.year === asked.year && m.month === asked.month) ? asked : months[0];
 
   const [expenses, stats, founderLoan, breakdown, trends] = await Promise.all([
     getExpensesByMonth(month, year),
@@ -60,7 +68,13 @@ export default async function ExpensesPage() {
   const loan = founderLoan.data.currentBalance;
 
   return (
-    <Page title="ხარჯები" subtitle={monthName(year, month)} actions={<ExpenseForm />}>
+    <Page
+      title="ხარჯები"
+      actions={<>
+        <MonthPicker months={months} selected={{ year, month }} path="/admin/expenses" />
+        <ExpenseForm months={months} defaultMonth={{ year, month }} />
+      </>}
+    >
       <StatGrid>
         <Stat label="ჯამური ხარჯები" value={formatMoney(s.totalAmount)} hint={`${s.count} ხარჯი`} />
         <Stat
@@ -121,7 +135,7 @@ export default async function ExpensesPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>ამ თვის ხარჯები</CardTitle>
+          <CardTitle>ხარჯები: {monthName(year, month)}</CardTitle>
         </CardHeader>
         <ExpenseList expenses={expenses.data} />
       </Card>

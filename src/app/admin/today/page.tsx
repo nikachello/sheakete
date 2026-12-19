@@ -101,9 +101,9 @@ export default async function TodayPage() {
         <Stat href="#transit" label="კურიერთან" value={transit.length}
           hint={lateTransit ? `${lateTransit} გზაშია ${t.transitAlertDays} დღეზე მეტი` : `ზღვარი ${t.transitAlertDays} დღე`}
           tone={lateTransit ? "warning" : "default"} />
-        <Stat href="#money" label="კურიერი გმართებთ" value={money(owes.amount)}
+        <Stat href="#money" label={owes.amount < 0 ? "კურიერს ვმართებთ" : "კურიერი გვმართებს"} value={money(Math.abs(owes.amount))}
           hint={owes.overdueCount ? `${money(owes.overdueAmount)} ${t.remittanceAlertDays} დღეზე მეტია` : `${owes.count} შეკვეთა`}
-          tone={owes.overdueCount ? "warning" : owes.amount < 0 ? "critical" : "default"} />
+          tone={owes.overdueCount ? "warning" : "default"} />
       </StatGrid>
 
       {/* Business stopped? The loudest thing on the screen. */}
@@ -219,13 +219,15 @@ export default async function TodayPage() {
       <div className="grid gap-5 md:grid-cols-2">
         {/* 4. Money the courier holds */}
         <Card id="money" className="scroll-mt-4">
-          <CardHeaderRow title="კურიერისგან მისაღები"
+          <CardHeaderRow title={owes.amount < 0 ? "კურიერთან ანგარიში" : "კურიერისგან მისაღები"}
             actions={<Button asChild size="sm" variant="outline"><Link href="/admin/remittances">ჩარიცხვის დამატება</Link></Button>} />
           <CardContent className="space-y-1">
-            {owes.count === 0 && Math.abs(owes.amount) < 0.005 ? <EmptyState>კურიერი არაფერს გმართებთ.</EmptyState> : (
+            {owes.count === 0 && Math.abs(owes.amount) < 0.005 ? <EmptyState>კურიერთან ანგარიში სწორია.</EmptyState> : (
               <>
-                <p className={`text-stat font-bold tabular-nums ${owes.amount < 0 ? "text-red-700" : ""}`}>{money(owes.amount)}</p>
-                {owes.amount < 0 && <p className="text-red-700">კურიერს თქვენ მართებთ</p>}
+                <p className="text-stat font-bold tabular-nums">{money(Math.abs(owes.amount))}</p>
+                <p className="text-zinc-600">
+                  {owes.amount < 0 ? "კურიერს ჩვენ ვმართებთ (მაგ. მისი საფასური ან ინვოისი)." : "კურიერმა უნდა ჩაგვირიცხოს."}
+                </p>
                 <p className="text-zinc-600">
                   {owes.count} შეკვეთა ჯერ არ ჩარიცხულა. ბალანსი კურიერის გვერდის მიხედვით.
                   {owes.oldestDeliveredAt && ` უძველესი: ${ageLabel(owes.oldestDeliveredAt, now)} წინ.`}

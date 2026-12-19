@@ -22,7 +22,7 @@ export function leadsStatsToCards(stats: LeadsStats): LeadStatCard[] {
       id: "conversion-rate",
       title: stats.conversionRate.label,
       value: `${stats.conversionRate.percentage.toFixed(1)}%`,
-      description: `${stats.conversionRate.confirmed} დადასტურებული ${stats.conversionRate.total}-დან`,
+      description: `${stats.conversionRate.total} ლიდიდან ${stats.conversionRate.confirmed} გახდა შეკვეთა`,
       footerText: "ბოლო 7 დღის მონაცემები",
       trend:
         stats.conversionRate.percentage > 0
