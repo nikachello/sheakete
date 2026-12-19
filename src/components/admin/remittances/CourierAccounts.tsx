@@ -52,7 +52,7 @@ function AccountCard({ a, showName }: { a: CourierAccount; showName: boolean }) 
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-stat font-bold tabular-nums">{money(Math.abs(b.balance))}</span>
           {owes === "owesUs" && <Badge tone="warning">კურიერს გვმართებს</Badge>}
-          {owes === "weOwe" && <Badge tone="info">ჩვენ გვმართებს კურიერის (მაგ. ინვოისი)</Badge>}
+          {owes === "weOwe" && <Badge tone="info">კურიერს ვმართებთ (მაგ. მისი ინვოისი)</Badge>}
           {owes === "even" && <Badge tone="success">ანგარიში სწორია</Badge>}
         </div>
 

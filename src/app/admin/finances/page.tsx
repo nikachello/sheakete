@@ -104,12 +104,12 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
     >
       {/* Headline */}
       <StatGrid>
-        <Stat label="შემოსავალი (მიტანილი)" value={money(c.totalRevenue)} hint={<Delta cur={c.totalRevenue} prev={p.totalRevenue} />} />
-        <Stat label="მოგება რეკლამამდე და ხარჯებამდე" value={money(c.grossProfit)} hint={<Delta cur={c.grossProfit} prev={p.grossProfit} />} />
+        <Stat label="შემოსავალი (მიტანილი)" value={money(c.totalRevenue)} hint={comparable ? <Delta cur={c.totalRevenue} prev={p.totalRevenue} /> : "შესადარებელი თვე არ არის"} />
+        <Stat label="მოგება რეკლამამდე და ხარჯებამდე" value={money(c.grossProfit)} hint={comparable ? <Delta cur={c.grossProfit} prev={p.grossProfit} /> : "შესადარებელი თვე არ არის"} />
         <Stat label="წმინდა მოგება" value={money(c.netProfit)} tone={c.netProfit < 0 ? "critical" : "default"}
           hint={partial ? "თვე ჯერ არ დასრულებულა" : <Delta cur={c.netProfit} prev={p.netProfit} />} />
         <Stat label="მიტანილი შეკვეთები" value={String(c.orderCount)}
-          hint={<><Delta cur={c.orderCount} prev={p.orderCount} /> · საშუალო {money(c.averageOrderValue)}</>} />
+          hint={<>{comparable && <><Delta cur={c.orderCount} prev={p.orderCount} /> · </>}საშუალო {money(c.averageOrderValue)}</>} />
       </StatGrid>
 
       {projection && (
@@ -253,7 +253,9 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
             <Figure
               label="სულ მოსალოდნელი კურიერებისგან"
               value={money(exp.fromCouriers)}
-              hint={<>ახლა გვმართებენ {money(pos.couriers)} + გზაში {money(exp.onTheWay.net)}</>}
+              hint={pos.couriers >= 0
+                ? <>ახლა გვმართებენ {money(pos.couriers)} + გზაში {money(exp.onTheWay.net)}</>
+                : <>გზაში {money(exp.onTheWay.net)} − ახლა ჩვენ ვმართებთ {money(-pos.couriers)}</>}
               muted
             />
           </div>
