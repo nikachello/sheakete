@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { StockAlert } from "@/types/stock.types";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 
 interface StockAlertsProps {
   alerts: StockAlert[];
@@ -9,70 +11,32 @@ interface StockAlertsProps {
 
 export function StockAlerts({ alerts }: StockAlertsProps) {
   return (
-    <div className="space-y-3">
+    <ul className="border-t border-zinc-200">
       {alerts.map((alert) => (
-        <div
-          key={alert.productId}
-          className={`p-4 rounded border-l-4 ${
-            alert.severity === "CRITICAL"
-              ? "bg-red-50 border-red-600"
-              : alert.severity === "WARNING"
-                ? "bg-orange-50 border-orange-600"
-                : "bg-blue-50 border-blue-600"
-          }`}
-        >
-          <div className="flex justify-between items-start">
-            <div className="flex-1">
-              <div className="font-bold">{alert.productTitle}</div>
-              <div className="text-sm mt-1 space-y-1">
-                <div>
-                  ადგილზე: <strong>{alert.quantityOnHand}</strong> |
-                  დარეზერვებული: <strong>{alert.quantityReserved}</strong> |
-                  ხელმისაწვდომი:{" "}
-                  <strong
-                    className={
-                      alert.quantityAvailable <= 0 ? "text-red-600" : ""
-                    }
-                  >
-                    {alert.quantityAvailable}
-                  </strong>
-                </div>
-                <div>
-                  გაყიდვები:{" "}
-                  <strong>
-                    {alert.dailySalesVelocity.toFixed(1)} ცალი/დღეში
-                  </strong>
-                </div>
-                <div>
-                  {alert.daysUntilStockout < 1 ? (
-                    <span className="text-red-600 font-bold">⚠️ დღეს</span>
-                  ) : Number.isFinite(alert.daysUntilStockout) ? (
-                    <span>
-                      დღე ამოწურვამდე:{" "}
-                      <strong>~{Math.floor(alert.daysUntilStockout)} დღე</strong>
-                      <span className="text-gray-600"> · ახალი შესყიდვა ჩამოდის ~{alert.restockLeadDays} დღეში</span>
-                    </span>
-                  ) : (
-                    <span className="text-gray-600">ბოლო 30 დღეში არ გაყიდულა</span>
-                  )}
-                </div>
-              </div>
+        <li key={alert.productId} className="flex flex-col gap-2 border-b border-zinc-100 px-4 py-2.5 last:border-0 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold">{alert.productTitle}</span>
+              {alert.severity === "CRITICAL" && <Badge tone="critical">{alert.daysUntilStockout < 1 ? "ამოიწურება დღეს" : "სასწრაფო"}</Badge>}
+              {alert.severity === "WARNING" && <Badge tone="warning">მალე</Badge>}
             </div>
-            <div>
-              {alert.severity === "CRITICAL" && (
-                <Link href="/admin/purchases" className="px-3 py-1 bg-red-600 text-white text-sm rounded hover:bg-red-700">
-                  სასწრაფოდ შეკვეთა
-                </Link>
+            <div className="text-caption text-zinc-600 tabular-nums">
+              ადგილზე {alert.quantityOnHand} · დარეზერვებული {alert.quantityReserved} · ხელმისაწვდომი{" "}
+              <span className={alert.quantityAvailable <= 0 ? "text-red-700" : undefined}>{alert.quantityAvailable}</span>
+              {" "}· {alert.dailySalesVelocity.toFixed(1)} ცალი დღეში
+              {alert.daysUntilStockout >= 1 && Number.isFinite(alert.daysUntilStockout) && (
+                <> · ამოწურვამდე ~{Math.floor(alert.daysUntilStockout)} დღე, შესყიდვა ჩამოდის ~{alert.restockLeadDays} დღეში</>
               )}
-              {alert.severity === "WARNING" && (
-                <Link href="/admin/purchases" className="px-3 py-1 bg-orange-600 text-white text-sm rounded hover:bg-orange-700">
-                  შეკვეთა
-                </Link>
-              )}
+              {!Number.isFinite(alert.daysUntilStockout) && <> · ბოლო 30 დღეში არ გაყიდულა</>}
             </div>
           </div>
-        </div>
+          {(alert.severity === "CRITICAL" || alert.severity === "WARNING") && (
+            <Button asChild size="sm" variant="outline" className="self-start sm:self-auto">
+              <Link href="/admin/purchases">შესყიდვა</Link>
+            </Button>
+          )}
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }

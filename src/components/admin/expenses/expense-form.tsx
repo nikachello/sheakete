@@ -1,35 +1,39 @@
 "use client";
 
 import { useState } from "react";
+import { Plus } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Field, NativeSelect } from "@/components/admin/ui/field";
+import { Segmented } from "@/components/admin/ui/segmented";
 import { ExpenseType } from "@prisma-client";
 import { createExpense } from "@/actions/admin/expenses-actions";
+
+type Payer = "company" | "founder";
 
 type ExpenseFormState = {
   type: ExpenseType;
   amount: string;
   description: string;
   reference: string;
-  payer: "company" | "founder";
+  payer: Payer;
 };
+
+const EMPTY: ExpenseFormState = { type: ExpenseType.OTHER, amount: "", description: "", reference: "", payer: "company" };
 
 export function ExpenseForm() {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [formData, setFormData] = useState<ExpenseFormState>({
-    type: ExpenseType.OTHER,
-    amount: "",
-    description: "",
-    reference: "",
-    payer: "company" as "company" | "founder",
-  });
+  const [formData, setFormData] = useState<ExpenseFormState>(EMPTY);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,126 +55,81 @@ export function ExpenseForm() {
 
     if (result.success) {
       setOpen(false);
-      setFormData({
-        type: ExpenseType.OTHER,
-        amount: "",
-        description: "",
-        reference: "",
-        payer: "company",
-      });
+      setFormData(EMPTY);
+      toast.success("ხარჯი დაემატა");
     } else {
-      alert(result.error);
+      toast.error(result.error ?? "ხარჯი ვერ დაემატა");
     }
   };
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button>+ ხარჯის დამატება</Button>
+        <Button><Plus />ხარჯის დამატება</Button>
       </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>ახალი ხარჯი</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium mb-1">კატეგორია</label>
-            <select
-              value={formData.type}
-              onChange={(e) =>
-                setFormData({
-                  ...formData,
-                  type: e.target.value as ExpenseType,
-                })
-              }
-              className="w-full border rounded p-2"
-              required
-            >
-              <option value={ExpenseType.MARKETING}>მარკეტინგი</option>
-              <option value={ExpenseType.RENT}>ქირა</option>
-              <option value={ExpenseType.SOFTWARE}>პროგრამები</option>
-              <option value={ExpenseType.SALARY}>ხელფასი</option>
-              <option value={ExpenseType.LOGISTICS}>ლოჯისტიკა</option>
-              <option value={ExpenseType.TAX}>საგადასახადო</option>
-              <option value={ExpenseType.OTHER}>სხვა</option>
-            </select>
+      <DialogContent className="sm:max-w-[440px]">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <DialogHeader>
+            <DialogTitle>ახალი ხარჯი</DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-3">
+            <Field label="კატეგორია">
+              <NativeSelect
+                value={formData.type}
+                onChange={(e) => setFormData({ ...formData, type: e.target.value as ExpenseType })}
+                required
+              >
+                <option value={ExpenseType.MARKETING}>მარკეტინგი</option>
+                <option value={ExpenseType.RENT}>ქირა</option>
+                <option value={ExpenseType.SOFTWARE}>პროგრამები</option>
+                <option value={ExpenseType.SALARY}>ხელფასი</option>
+                <option value={ExpenseType.LOGISTICS}>ლოჯისტიკა</option>
+                <option value={ExpenseType.TAX}>საგადასახადო</option>
+                <option value={ExpenseType.OTHER}>სხვა</option>
+              </NativeSelect>
+            </Field>
+
+            <Field label="თანხა (₾)">
+              <Input
+                type="number"
+                step="0.01"
+                min="0.01"
+                inputMode="decimal"
+                value={formData.amount}
+                onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+                className="text-right tabular-nums"
+                required
+              />
+            </Field>
+
+            <Field label="აღწერა">
+              <Input
+                type="text"
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                placeholder="Facebook Ads Campaign #1"
+              />
+            </Field>
+
+            <Field label="ვინ გადაიხადა">
+              <Segmented<Payer>
+                options={[
+                  { value: "company", label: "კომპანიამ" },
+                  { value: "founder", label: "დამფუძნებელმა" },
+                ]}
+                value={formData.payer}
+                onChange={(v) => setFormData({ ...formData, payer: v })}
+              />
+            </Field>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium mb-1">თანხა (₾)</label>
-            <input
-              type="number"
-              step="0.01"
-              value={formData.amount}
-              onChange={(e) =>
-                setFormData({ ...formData, amount: e.target.value })
-              }
-              className="w-full border rounded p-2"
-              required
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium mb-1">აღწერა</label>
-            <input
-              type="text"
-              value={formData.description}
-              onChange={(e) =>
-                setFormData({ ...formData, description: e.target.value })
-              }
-              className="w-full border rounded p-2"
-              placeholder="Facebook Ads Campaign #1"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium mb-1">
-              ვინ გადაიხადა?
-            </label>
-            <div className="flex gap-4">
-              <label className="flex items-center gap-2">
-                <input
-                  type="radio"
-                  value="company"
-                  checked={formData.payer === "company"}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      payer: e.target.value as "company" | "founder",
-                    })
-                  }
-                />
-                კომპანიამ
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="radio"
-                  value="founder"
-                  checked={formData.payer === "founder"}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      payer: e.target.value as "company" | "founder",
-                    })
-                  }
-                />
-                დამფუძნებელმა
-              </label>
-            </div>
-          </div>
-
-          <div className="flex gap-2 justify-end">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setOpen(false)}
-            >
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={loading}>
               გაუქმება
             </Button>
-            <Button type="submit" disabled={loading}>
-              {loading ? "იტვირთება..." : "დამატება"}
-            </Button>
-          </div>
+            <Button type="submit" loading={loading}>დამატება</Button>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

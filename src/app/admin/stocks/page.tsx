@@ -8,7 +8,10 @@ import { AddStockDialog } from "@/components/admin/stocks/AddStockDialog";
 import { StockAlerts } from "@/components/admin/stocks/stock-alerts";
 import { StockList } from "@/components/admin/stocks/stock-list";
 import { RecountReservationsButton } from "@/components/admin/stocks/RecountReservationsButton";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Card, CardHeaderRow } from "@/components/ui/card";
+import { Banner } from "@/components/ui/alert";
+import { Page } from "@/components/admin/ui/page";
+import { Stat, StatGrid } from "@/components/admin/ui/stat";
 import { formatMoney } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +31,7 @@ export default async function StocksPage() {
     !abcData.success ||
     !abcData.data
   ) {
-    return <div>მოხდა შეცდომა</div>;
+    return <Banner tone="critical">მარაგის ჩატვირთვა ვერ მოხერხდა. განაახლეთ გვერდი.</Banner>;
   }
 
   const totalValue = stocks.data.reduce(
@@ -46,110 +49,39 @@ export default async function StocksPage() {
   ).length;
 
   return (
-    <div className="space-y-6 p-6 w-full">
-      <div className="flex flex-row justify-between">
-        <h1 className="text-3xl font-bold">მარაგი</h1>
-        <div className="self-end">
-          <AddStockDialog />
-        </div>
-      </div>
-
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm text-gray-600">
-              ჯამში პროდუქტები
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stocks.data.length}</div>
-            <div className="text-sm text-gray-600">რომლებსაც ვითვლით</div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm text-gray-600">
-              მარაგის ღირებულება
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatMoney(totalValue)}</div>
-            <div className="text-sm text-gray-600">ფასი</div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm text-gray-600">
-              დაბალი მარაგი
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-orange-600">
-              {lowStockCount}
-            </div>
-            <div className="text-sm text-gray-600">≤10 ცალი</div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm text-gray-600">ამოწურული</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-red-600">
-              {outOfStockCount}
-            </div>
-            <div className="text-sm text-gray-600">ამოყიდული</div>
-          </CardContent>
-        </Card>
-      </div>
+    <Page title="მარაგი" actions={<AddStockDialog />}>
+      <StatGrid>
+        <Stat label="პროდუქტები" value={stocks.data.length} hint="რომლებსაც ვითვლით" />
+        <Stat label="მარაგის ღირებულება" value={formatMoney(totalValue)} hint="თვითღირებულებით" />
+        <Stat label="დაბალი მარაგი" value={lowStockCount} hint="10 ცალი ან ნაკლები" tone={lowStockCount > 0 ? "warning" : "default"} />
+        <Stat label="ამოწურული" value={outOfStockCount} hint="0 ცალი" tone={outOfStockCount > 0 ? "critical" : "default"} />
+      </StatGrid>
 
       {reservedLooksWrong && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 space-y-2">
-          <p className="text-sm text-red-700">
-            დარეზერვებული რაოდენობა უარყოფითია, ამიტომ ხელმისაწვდომი მარაგი არასწორად ჩანდა. გადათვლა რეზერვს
-            დადასტურებული შეკვეთებიდან თავიდან დაითვლის.
-          </p>
-          <RecountReservationsButton />
-        </div>
+        <Banner tone="critical" actions={<RecountReservationsButton />}>
+          დარეზერვებული რაოდენობა უარყოფითია, ამიტომ ხელმისაწვდომი მარაგი არასწორად ჩანდა. გადათვლა რეზერვს
+          დადასტურებული შეკვეთებიდან თავიდან დაითვლის.
+        </Banner>
       )}
 
-      {/* Stock Alerts */}
       {alerts.success && alerts.data.length > 0 && (
         <Card>
-          <CardHeader>
-            <CardTitle>⚠️ მარაგის შეხსენება ({alerts.data.length})</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <StockAlerts alerts={alerts.data} />
-          </CardContent>
+          <CardHeaderRow title={`მარაგის შეხსენება · ${alerts.data.length}`} />
+          <StockAlerts alerts={alerts.data} />
         </Card>
       )}
 
-      {/* ABC Analysis */}
-      {abcData.success && (
-        <Card>
-          <CardHeader>
-            <CardTitle>ABC ანალიზი (ბოლო 3 თვის)</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ABCGrid data={abcData.data} />
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Stock List */}
-      <Card>
-        <CardHeader>
-          <CardTitle>ყველა პროდუქტი</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <StockList stocks={stocks.data} severity={severity} />
-        </CardContent>
+      <Card className="overflow-hidden">
+        <CardHeaderRow title="ყველა პროდუქტი" />
+        <StockList stocks={stocks.data} severity={severity} />
       </Card>
-    </div>
+
+      {abcData.success && (
+        <Card className="overflow-hidden">
+          <CardHeaderRow title="ABC ანალიზი" description="ბოლო 3 თვის შემოსავლით. A პროდუქტები შემოსავლის უმეტესობას იძლევა." />
+          <ABCGrid data={abcData.data} />
+        </Card>
+      )}
+    </Page>
   );
 }

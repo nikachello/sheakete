@@ -9,7 +9,11 @@ import { STAGE_LABELS } from "@/lib/orders/stages";
 import { LeadActions } from "@/components/admin/leads/table/columns";
 import { OrderHistoryButton } from "@/components/admin/orders/OrderHistoryDialog";
 import { OrderEditButton } from "@/components/admin/orders/OrderEditDialog";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeaderRow } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Banner } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Page, EmptyState } from "@/components/admin/ui/page";
 
 export const dynamic = "force-dynamic";
 
@@ -27,59 +31,56 @@ export default async function CallsPage() {
   const head = queue.due[0];
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 pb-10">
-      <div>
-        <h1 className="text-3xl font-bold">ზარები</h1>
-        <p className="text-sm text-zinc-500">
-          ახლა დასარეკი: <b>{queue.due.length}</b>
-          {queue.later.length > 0 && <> · მოგვიანებით: {queue.later.length}</>}
-          {" · "}უპასუხო ლიდი რიგში ბრუნდება {settings.noAnswerRetryMinutes} წუთში
-        </p>
-      </div>
-
+    <Page
+      title="ზარები"
+      subtitle={<>
+        ახლა დასარეკი: <b className="text-zinc-900">{queue.due.length}</b>
+        {queue.later.length > 0 && <>, მოგვიანებით: {queue.later.length}</>}.
+        {" "}უპასუხო ლიდი რიგში ბრუნდება {settings.noAnswerRetryMinutes} წუთში.
+      </>}
+      className="mx-0 max-w-[760px]"
+    >
       {!current || !head ? (
         <Card>
-          <CardContent className="py-10 text-center">
-            <p className="text-lg font-medium text-green-700">✓ ახლა დასარეკი არავინაა</p>
-            {queue.later[0] && (
-              <p className="mt-2 text-sm text-zinc-600">
-                შემდეგი: {queue.later[0].lead.customerName}, {when(queue.later[0].since)}
-              </p>
-            )}
+          <CardContent className="pt-4">
+            <EmptyState>
+              ახლა დასარეკი არავინაა.
+              {queue.later[0] && <> შემდეგი: {queue.later[0].lead.customerName}, {when(queue.later[0].since)}.</>}
+            </EmptyState>
           </CardContent>
         </Card>
       ) : (
-        <Card className="border-zinc-900">
-          <CardHeader className="pb-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium">
-                {REASON_LABELS[head.reason]}
-                {head.reason === "new" && <> · ელოდება {ageLabel(current.createdAt, now)}</>}
-                {head.reason === "callback" && <> · დათქმული: {when(head.since)}</>}
-                {tries > 0 && <> · {tries} უპასუხო ზარი</>}
-              </span>
-              <span className="flex items-center gap-1">
-                <OrderEditButton order={current} />
-                <OrderHistoryButton orderId={current.id} title={current.customerName} />
-              </span>
+        <Card>
+          <div className="flex flex-wrap items-start justify-between gap-2 px-4 pt-4">
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge>{REASON_LABELS[head.reason]}</Badge>
+                <span className="text-caption text-zinc-500">
+                  {head.reason === "new" && <>ელოდება {ageLabel(current.createdAt, now)}</>}
+                  {head.reason === "callback" && <>დათქმული: {when(head.since)}</>}
+                  {tries > 0 && <>{head.reason !== "retry" ? " · " : ""}{tries} უპასუხო ზარი</>}
+                </span>
+              </div>
+              <h2 className="text-stat font-bold">{current.customerName}</h2>
             </div>
-            <CardTitle className="text-2xl">{current.customerName}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            <a
-              href={`tel:${current.customerPhone}`}
-              className="flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-4 text-xl font-semibold text-white hover:bg-green-700"
-            >
-              <Phone className="size-6" /> {current.customerPhone}
-            </a>
-
-            <dl className="grid grid-cols-[7rem_1fr] gap-y-1.5 text-sm">
+            <div className="flex items-center gap-0.5">
+              <OrderEditButton order={current} />
+              <OrderHistoryButton orderId={current.id} title={current.customerName} />
+            </div>
+          </div>
+          <CardContent className="space-y-4 pt-3">
+            <Button asChild size="lg" className="w-full sm:w-auto">
+              <a href={`tel:${current.customerPhone}`}>
+                <Phone /> {current.customerPhone}
+              </a>
+            </Button>
+            <dl className="grid grid-cols-[6rem_1fr] gap-y-1.5">
               <dt className="text-zinc-500">პროდუქტი</dt>
-              <dd>{[current.productTitle, current.comboDetails].filter(Boolean).join(" · ") || "—"}</dd>
+              <dd>{[current.productTitle, current.comboDetails].filter(Boolean).join(" · ") || <span className="text-zinc-400">—</span>}</dd>
               <dt className="text-zinc-500">რაოდენობა</dt>
-              <dd>{current.quantity}</dd>
+              <dd className="tabular-nums">{current.quantity}</dd>
               <dt className="text-zinc-500">ფასი</dt>
-              <dd className="font-semibold">{current.expectedPrice ? formatMoney(current.expectedPrice) : "—"}</dd>
+              <dd className="font-bold tabular-nums">{current.expectedPrice ? formatMoney(current.expectedPrice) : <span className="font-normal text-zinc-400">—</span>}</dd>
               <dt className="text-zinc-500">მისამართი</dt>
               <dd>{[current.city, current.address].filter(Boolean).join(", ") || <span className="text-amber-700">დასაზუსტებელია</span>}</dd>
               {current.notes && (
@@ -89,23 +90,20 @@ export default async function CallsPage() {
                 </>
               )}
             </dl>
-
             {samePhone.length > 0 && (
-              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
-                <p className="font-medium">ამ ნომერს სხვა განაცხადებიც აქვს ({samePhone.length}):</p>
-                <ul className="mt-1 text-zinc-700">
+              <Banner tone="warning" title={`ამ ნომერს სხვა განაცხადებიც აქვს (${samePhone.length})`}>
+                <ul>
                   {samePhone.map((o) => (
                     <li key={o.id}>
                       {when(o.createdAt)} · {o.productTitle ?? "—"} · {STAGE_LABELS[o.status]}
                     </li>
                   ))}
                 </ul>
-              </div>
+              </Banner>
             )}
-
             {settings.callScript && (
-              <div className="rounded-lg bg-zinc-50 p-3 text-sm">
-                <p className="mb-1 text-xs font-semibold text-zinc-500">რა ვუთხრა</p>
+              <div className="rounded-lg bg-zinc-50 px-3 py-2.5">
+                <p className="mb-1 text-caption text-zinc-500">რა ვუთხრა</p>
                 <p className="whitespace-pre-line">
                   {fillScript(settings.callScript, {
                     name: current.customerName,
@@ -116,8 +114,7 @@ export default async function CallsPage() {
                 </p>
               </div>
             )}
-
-            <div className="[&_button]:h-11 [&_button]:px-4 [&>div]:flex-wrap">
+            <div className="border-t border-zinc-200 pt-3 [&>div]:flex-wrap">
               <LeadActions lead={current} />
             </div>
           </CardContent>
@@ -126,42 +123,38 @@ export default async function CallsPage() {
 
       {queue.due.length > 1 && (
         <Card>
-          <CardHeader><CardTitle>შემდეგები რიგში</CardTitle></CardHeader>
-          <CardContent>
-            <ol className="divide-y text-sm">
-              {queue.due.slice(1, 21).map(({ lead, reason, since }) => (
-                <li key={lead.id} className="flex justify-between gap-3 py-2">
-                  <span className="truncate">{lead.customerName} · {lead.productTitle ?? "—"}</span>
-                  <span className="shrink-0 text-zinc-500">
-                    {REASON_LABELS[reason]} · {reason === "new" ? `ელოდება ${ageLabel(since, now)}` : when(since)}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </CardContent>
+          <CardHeaderRow title={`შემდეგები რიგში · ${queue.due.length - 1}`} />
+          <ol className="border-t border-zinc-200">
+            {queue.due.slice(1, 21).map(({ lead, reason, since }) => (
+              <li key={lead.id} className="flex h-9 items-center justify-between gap-3 border-b border-zinc-100 px-4 last:border-0">
+                <span className="truncate">{lead.customerName} <span className="text-zinc-500">· {lead.productTitle ?? "—"}</span></span>
+                <span className="shrink-0 text-caption text-zinc-500">
+                  {REASON_LABELS[reason]} · {reason === "new" ? `ელოდება ${ageLabel(since, now)}` : when(since)}
+                </span>
+              </li>
+            ))}
+          </ol>
         </Card>
       )}
 
       {queue.later.length > 0 && (
         <Card>
-          <CardHeader><CardTitle>მოგვიანებით</CardTitle></CardHeader>
-          <CardContent>
-            <ul className="divide-y text-sm">
-              {queue.later.slice(0, 20).map(({ lead, reason, since }) => (
-                <li key={lead.id} className="flex justify-between gap-3 py-2">
-                  <span className="truncate">{lead.customerName}</span>
-                  <span className="shrink-0 text-zinc-500">{REASON_LABELS[reason]} · {when(since)}</span>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
+          <CardHeaderRow title={`მოგვიანებით · ${queue.later.length}`} />
+          <ul className="border-t border-zinc-200">
+            {queue.later.slice(0, 20).map(({ lead, reason, since }) => (
+              <li key={lead.id} className="flex h-9 items-center justify-between gap-3 border-b border-zinc-100 px-4 last:border-0">
+                <span className="truncate">{lead.customerName}</span>
+                <span className="shrink-0 text-caption text-zinc-500">{REASON_LABELS[reason]} · {when(since)}</span>
+              </li>
+            ))}
+          </ul>
         </Card>
       )}
 
-      <p className="text-xs text-zinc-400">
-        ტექსტი და ხელახლა ცდის დრო იცვლება <Link href="/admin/settings" className="underline">პარამეტრებში</Link>.
+      <p className="text-caption text-zinc-500">
+        ტექსტი და ხელახლა ცდის დრო იცვლება <Link href="/admin/settings" className="underline underline-offset-2">პარამეტრებში</Link>.
         კომპიუტერზე ზარის ღილაკი ტელეფონს Windows-ის Phone Link-ით გადასცემს.
       </p>
-    </div>
+    </Page>
   );
 }

@@ -2,6 +2,7 @@ import { getLeads, getLeadsStats } from "@/actions/admin/leads-actions";
 import { LeadsStatsCards } from "@/components/admin/leads/LeadsStatsCard";
 import { LeadsTable } from "@/components/admin/leads/table/Table";
 import { leadsStatsToCards } from "@/utils/leads/mapper";
+import { Page } from "@/components/admin/ui/page";
 import { LeadOutcomesCard } from "@/components/admin/leads/LeadOutcomesCard";
 import { getLeadOutcomes } from "@/services/leads/lead-outcomes.service";
 
@@ -18,18 +19,10 @@ export default async function LeadsPage() {
   const [leads, outcomes] = await Promise.all([getLeads(), getLeadOutcomes(30)]);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 space-y-6">
-      <h1 className="text-3xl font-bold">ლიდები</h1>
-
-      {/* Stats Cards */}
+    <Page title="ლიდები" wide>
       <LeadsStatsCards cards={statCards} />
-
+      <LeadsTable leads={leads} />
       <LeadOutcomesCard outcomes={outcomes} />
-
-      {/* Filters and Table */}
-      <div className="bg-white rounded-lg shadow-sm border border-zinc-200 p-6">
-        <LeadsTable leads={leads} />
-      </div>
-    </div>
+    </Page>
   );
 }

@@ -32,16 +32,30 @@ export const STAGE_LABELS: Record<OrderStatus, string> = {
 };
 
 /** Tailwind classes for stage badges. */
+/** Small status dots (timelines, option lists). */
 export const STAGE_COLORS: Record<OrderStatus, string> = {
-  PENDING: "bg-sky-500",
+  PENDING: "bg-blue-500",
   NO_ANSWER: "bg-amber-500",
   CALLBACK: "bg-violet-500",
-  CANCELLED: "bg-gray-500",
-  CONFIRMED: "bg-blue-600",
-  SHIPPED: "bg-orange-500",
+  CANCELLED: "bg-zinc-400",
+  CONFIRMED: "bg-blue-500",
+  SHIPPED: "bg-amber-500",
   DELIVERED: "bg-green-600",
-  REFUSED: "bg-red-500",
-  RETURNED: "bg-red-700",
+  REFUSED: "bg-red-600",
+  RETURNED: "bg-red-600",
+};
+
+/** Badge tone per stage (pale background, dark text). */
+export const STAGE_TONES: Record<OrderStatus, "neutral" | "info" | "success" | "warning" | "critical" | "attention"> = {
+  PENDING: "info",
+  NO_ANSWER: "warning",
+  CALLBACK: "attention",
+  CANCELLED: "neutral",
+  CONFIRMED: "info",
+  SHIPPED: "warning",
+  DELIVERED: "success",
+  REFUSED: "critical",
+  RETURNED: "critical",
 };
 
 export function isLeadStage(stage: OrderStatus): boolean {

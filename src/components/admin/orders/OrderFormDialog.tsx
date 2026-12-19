@@ -11,7 +11,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, CheckboxLabel } from "@/components/admin/ui/field";
+import { SectionLabel } from "@/components/admin/ui/page";
+import { Banner } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
@@ -75,22 +77,18 @@ function FormField({
   error,
   required,
   children,
+  wide,
 }: {
   label: string;
   error?: string;
   required?: boolean;
+  wide?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <div className="grid grid-cols-4 items-center gap-4">
-      <Label className="text-right">
-        {label} {required && <span className="text-red-500">*</span>}
-      </Label>
-      <div className="col-span-3 space-y-1">
-        {children}
-        {error && <p className="text-red-600 text-sm">{error}</p>}
-      </div>
-    </div>
+    <Field label={label} required={required} error={error} className={wide ? "sm:col-span-2" : undefined}>
+      {children}
+    </Field>
   );
 }
 
@@ -299,7 +297,7 @@ export function OrderFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[720px]">
         <DialogHeader>
           <DialogTitle>
             {mode === "convert"
@@ -313,26 +311,15 @@ export function OrderFormDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {generalError && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded">
-            <p className="text-red-700 text-sm">{generalError}</p>
-          </div>
-        )}
+        {generalError && <Banner tone="critical">{generalError}</Banner>}
 
         {errors.length > 0 && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded">
-            <p className="text-red-700 text-sm font-medium mb-2">
-              გთხოვთ გამოასწოროთ შემდეგი შეცდომები:
-            </p>
-            {errors.map((err, idx) => (
-              <div key={idx} className="text-red-600 text-sm">
-                • {err.message}
-              </div>
-            ))}
-          </div>
+          <Banner tone="critical" title="შეამოწმეთ ველები">
+            {errors.map((err, idx) => <p key={idx}>{err.message}</p>)}
+          </Banner>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="grid gap-3 sm:grid-cols-2">
           <FormField
             label="მომხმარებელი"
             error={getError("customerName")}
@@ -382,10 +369,10 @@ export function OrderFormDialog({
               {courier?.places.map((p) => <option key={p.id} value={placeLabel(p)} />)}
             </datalist>
             {courier && formData.city.trim() && (
-              <p className={`text-xs ${place ? "text-muted-foreground" : "text-amber-700"}`}>
+              <p className={`text-caption ${place ? "text-zinc-500" : "text-amber-700"}`}>
                 {place && zone
-                  ? `${ZONE_LABELS[zone]}${place.expressSupported ? "" : " · ექსპრესი მიუწვდომელია"}`
-                  : "კურიერის სიაში ვერ მოიძებნა — აირჩიეთ ჩამონათვალიდან ან საფასური ჩაწერეთ ხელით"}
+                  ? `${ZONE_LABELS[zone]}${place.expressSupported ? "" : ". ექსპრესი მიუწვდომელია"}`
+                  : "კურიერის სიაში ვერ მოიძებნა. აირჩიეთ ჩამონათვალიდან ან საფასური ჩაწერეთ ხელით."}
               </p>
             )}
           </FormField>
@@ -400,7 +387,7 @@ export function OrderFormDialog({
             />
           </FormField>
 
-          <FormField label="პროდუქტი" error={getError("productId")} required>
+          <FormField label="პროდუქტი" error={getError("productId")} required wide>
             <Select
               value={formData.productId}
               onValueChange={handleProductChange}
@@ -412,7 +399,7 @@ export function OrderFormDialog({
               <SelectContent>
                 {products.map((p) => (
                   <SelectItem key={p._id} value={p._id}>
-                    {p.title} - {p.price} ₾
+                    {p.title}, {p.price} ₾
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -428,9 +415,9 @@ export function OrderFormDialog({
                 <SelectContent>
                   {selectedProduct.combos!.map((combo, idx) => (
                     <SelectItem key={idx} value={idx.toString()}>
-                      {combo.quantity} {selectedProduct.unit || "ცალი"} -{" "}
-                      {combo.totalPrice} ₾{combo.isPopular && " (პოპულარული)"}
-                      {combo.unitPrice && ` • ${combo.unitPrice}₾/ცალი`}
+                      {combo.quantity} {selectedProduct.unit || "ცალი"}, {combo.totalPrice} ₾
+                      {combo.isPopular && " (პოპულარული)"}
+                      {combo.unitPrice && ` · ${combo.unitPrice} ₾ / ცალი`}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -484,13 +471,11 @@ export function OrderFormDialog({
             />
           </FormField>
 
-          <div className="border-t pt-4 space-y-4">
-            <h3 className="text-sm font-semibold text-muted-foreground">
-              ღირებულებები (COGS)
-            </h3>
+          <div className="grid gap-3 border-t border-zinc-200 pt-3 sm:col-span-2 sm:grid-cols-2">
+            <SectionLabel className="sm:col-span-2">ხარჯები</SectionLabel>
 
             <FormField
-              label="პროდუქტის ღირებულება (1 ერთეულის)"
+              label="თვითღირებულება (1 ერთეული)"
               error={getError("productCost")}
             >
               <Input
@@ -506,12 +491,12 @@ export function OrderFormDialog({
                 }
               />
               {stockCost != null && !(parseFloat(formData.productCost) > 0) && (
-                <p className="text-xs text-green-700 mt-1">
-                  ცარიელი = მარაგის საშუალო ფასი {stockCost.toFixed(2)} ₾ ჩაიწერება ავტომატურად
+                <p className="text-caption text-zinc-500">
+                  ცარიელი ველი: ჩაიწერება მარაგის საშუალო ფასი, {stockCost.toFixed(2)} ₾.
                 </p>
               )}
-              <p className="text-xs text-muted-foreground mt-1">
-                მხოლოდ 1 ერთეულის ფასი (მიწოდება + გადასახადი ცალ-ცალკე)
+              <p className="text-caption text-zinc-500">
+                1 ერთეულის ფასი, მიწოდების და გადასახადის გარეშე
                 {parseFloat(formData.productCost) > 0 &&
                   (parseInt(formData.quantity) || 1) > 1 && (
                     <>
@@ -536,20 +521,18 @@ export function OrderFormDialog({
                   value={weightOverride ?? (suggestedWeight != null ? String(suggestedWeight) : "")}
                   onChange={(e) => setWeightOverride(e.target.value)}
                 />
-                <label className={`flex items-center gap-1.5 text-sm ${place && !place.expressSupported ? "opacity-50" : ""}`}>
-                  <input
-                    type="checkbox"
-                    checked={expressOn}
-                    disabled={!place || !place.expressSupported}
-                    onChange={(e) => setExpress(e.target.checked)}
-                  />
-                  ⚡ ექსპრესი
-                </label>
+                <CheckboxLabel
+                  checked={expressOn}
+                  disabled={!place || !place.expressSupported}
+                  onChange={(e) => setExpress(e.target.checked)}
+                >
+                  ექსპრესი
+                </CheckboxLabel>
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-caption text-zinc-500">
                 {weightOverride != null ? (
-                  <button type="button" className="underline" onClick={() => setWeightOverride(null)}>
-                    ↺ პროდუქტის წონით ({suggestedWeight ?? "?"} კგ)
+                  <button type="button" className="text-zinc-900 underline underline-offset-2" onClick={() => setWeightOverride(null)}>
+                    პროდუქტის წონაზე დაბრუნება ({suggestedWeight ?? "?"} კგ)
                   </button>
                 ) : unitWeight != null ? (
                   `${unitWeight} კგ × ${quantityNumber}`
@@ -574,26 +557,26 @@ export function OrderFormDialog({
                   }));
                 }}
               />
-              <p className="text-xs text-muted-foreground">
+              <p className="text-caption text-zinc-500">
                 {delivery
-                  ? `ტარიფი: ${ZONE_LABELS[delivery.zone]} · ${delivery.minKg}–${delivery.maxKg} კგ · ${delivery.express ? "ექსპრესი" : "სტანდარტი"} → ${delivery.fee.toFixed(2)} ₾`
+                  ? `ტარიფი: ${ZONE_LABELS[delivery.zone]}, ${delivery.minKg}–${delivery.maxKg} კგ, ${delivery.express ? "ექსპრესი" : "სტანდარტი"}: ${delivery.fee.toFixed(2)} ₾`
                   : zone && weightKg != null
-                    ? "წონა აღემატება ტარიფის ზღვარს — ჩაწერეთ ხელით"
+                    ? "წონა აღემატება ტარიფის ზღვარს. ჩაწერეთ ხელით."
                     : fallbackFee != null
-                      ? `ადგილი სიაში არ არის — ნაგულისხმევი საფასური ${fallbackFee.toFixed(2)} ₾`
+                      ? `ადგილი სიაში არ არის. ნაგულისხმევი საფასური: ${fallbackFee.toFixed(2)} ₾`
                       : null}
                 {shippingTouched && suggestedFee != null && (
                   <>
-                    {" · "}
+                    {" "}
                     <button
                       type="button"
-                      className="underline"
+                      className="text-zinc-900 underline underline-offset-2"
                       onClick={() => {
                         setShippingTouched(false);
                         setFormData((prev) => ({ ...prev, shippingFee: "" }));
                       }}
                     >
-                      ↺ ტარიფით
+                      ტარიფზე დაბრუნება
                     </button>
                   </>
                 )}
@@ -619,24 +602,18 @@ export function OrderFormDialog({
             </FormField>
           </div>
 
-          <div className="grid grid-cols-4 items-start gap-4">
-            <Label className="text-right pt-2">შენიშვნები</Label>
-            <div className="col-span-3 space-y-1">
+          <Field label="შენიშვნა" error={getError("notes")} className="sm:col-span-2">
               <Textarea
                 rows={3}
-                placeholder="დამატებითი ინფორმაცია..."
+                placeholder="დამატებითი ინფორმაცია"
                 value={formData.notes}
                 onChange={(e) =>
                   setFormData((prev) => ({ ...prev, notes: e.target.value }))
                 }
               />
-              {getError("notes") && (
-                <p className="text-red-600 text-sm">{getError("notes")}</p>
-              )}
-            </div>
-          </div>
+          </Field>
 
-          <DialogFooter>
+          <DialogFooter className="sm:col-span-2">
             <Button
               type="button"
               variant="outline"
@@ -645,12 +622,8 @@ export function OrderFormDialog({
             >
               გაუქმება
             </Button>
-            <Button type="submit" disabled={loading}>
-              {loading
-                ? "მიმდინარეობს..."
-                : mode === "convert"
-                  ? "დადასტურება"
-                  : "დამატება"}
+            <Button type="submit" loading={loading}>
+              {mode === "convert" ? "დადასტურება" : "დამატება"}
             </Button>
           </DialogFooter>
         </form>

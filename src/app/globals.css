@@ -46,6 +46,20 @@
   --radius-4xl: calc(var(--radius) + 16px);
 }
 
+/* Admin type scale (Shopify-like): 12 / 13 / 14 / 16 / 20px, two weights (400, 700). */
+@theme {
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-body: 0.8125rem;
+  --text-body--line-height: 1.25rem;
+  --text-heading: 0.875rem;
+  --text-heading--line-height: 1.25rem;
+  --text-stat: 1rem;
+  --text-stat--line-height: 1.5rem;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.75rem;
+}
+
 /* @media (prefers-color-scheme: dark) {
   :root {
     --background: #0a0a0a;
@@ -59,6 +73,11 @@ body {
 
 html {
   scroll-behavior: smooth;
+}
+
+/* The admin jumps to anchors instantly. */
+html:has(.admin-root) {
+  scroll-behavior: auto;
 }
 
 :root {

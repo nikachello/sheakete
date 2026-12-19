@@ -3,10 +3,12 @@
 import { useState } from "react";
 import type { Order, OrderStatus } from "@prisma-client";
 import { changeOrderStage, undoOrderStage } from "@/actions/admin/orders-actions";
-import { NEXT_STAGES, STAGE_COLORS, STAGE_LABELS } from "@/lib/orders/stages";
+import { NEXT_STAGES, STAGE_COLORS, STAGE_LABELS, STAGE_TONES } from "@/lib/orders/stages";
+import { ChevronDown, Undo2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Field } from "@/components/admin/ui/field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
@@ -25,13 +27,14 @@ type StageOrder = Pick<
 
 const money = formatMoney;
 
-export function StageBadge({ order }: { order: Pick<Order, "status" | "quantity" | "deliveredQuantity"> }) {
+export function StageBadge({ order, control = false }: { order: Pick<Order, "status" | "quantity" | "deliveredQuantity">; control?: boolean }) {
   const partial = order.status === "DELIVERED" && order.deliveredQuantity != null;
   return (
-    <span className={`inline-block whitespace-nowrap px-2 py-1 rounded-full text-white text-xs font-semibold ${STAGE_COLORS[order.status]}`}>
+    <Badge tone={STAGE_TONES[order.status]} className={control ? "transition-[filter] duration-100 group-hover/stage:brightness-95" : undefined}>
       {STAGE_LABELS[order.status]}
       {partial && ` (${order.deliveredQuantity}/${order.quantity})`}
-    </span>
+      {control && <ChevronDown className="size-3 opacity-70" />}
+    </Badge>
   );
 }
 
@@ -116,13 +119,14 @@ export function OrderStageCell({ order }: { order: StageOrder }) {
         type="button"
         onClick={() => setOpen(true)}
         title="სტატუსის შეცვლა"
-        className="cursor-pointer hover:opacity-80"
+        aria-label={`სტატუსი: ${STAGE_LABELS[order.status]}. შეცვლა`}
+        className="group/stage cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20"
       >
-        <StageBadge order={order} />
+        <StageBadge order={order} control />
       </button>
 
       <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) reset(); }}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-[400px]">
           <DialogHeader>
             <DialogTitle>სტატუსის შეცვლა</DialogTitle>
             <DialogDescription>
@@ -131,25 +135,27 @@ export function OrderStageCell({ order }: { order: StageOrder }) {
           </DialogHeader>
 
           {!target && (
-            <div className="flex flex-col gap-2">
+            <div className="-mx-1 flex flex-col">
               {options.map((s) => (
-                <Button key={s} variant="outline" className="justify-start" onClick={() => setTarget(s)}>
-                  <span className={`size-2.5 rounded-full ${STAGE_COLORS[s]}`} />
+                <button key={s} type="button" onClick={() => setTarget(s)}
+                  className="flex h-8 items-center gap-2 rounded-lg px-2 text-left text-body hover:bg-zinc-100">
+                  <span className={`size-2 rounded-full ${STAGE_COLORS[s]}`} />
                   {STAGE_LABELS[s]}
-                </Button>
+                </button>
               ))}
               {canUndo && (
-                <Button
-                  variant="ghost"
-                  className="justify-start text-zinc-600"
+                <button
+                  type="button"
+                  className="mt-1 flex h-8 items-center gap-2 rounded-lg border-t border-zinc-100 px-2 text-left text-body text-zinc-600 hover:bg-zinc-100 disabled:opacity-50"
                   disabled={busy}
                   onClick={() => run(() => undoOrderStage(order.id))}
                 >
-                  ↶ უკან დაბრუნება: {STAGE_LABELS[order.previousStatus!]}
-                </Button>
+                  <Undo2 className="size-3.5" />
+                  უკან დაბრუნება: {STAGE_LABELS[order.previousStatus!]}
+                </button>
               )}
               {order.previousStatus && order.remittanceId && (
-                <p className="text-xs text-zinc-500">
+                <p className="px-2 pt-1 text-caption text-zinc-500">
                   უკან დაბრუნება შეუძლებელია — შეკვეთა უკვე შედის კურიერის ჩარიცხვაში.
                 </p>
               )}
@@ -158,16 +164,14 @@ export function OrderStageCell({ order }: { order: StageOrder }) {
 
           {target === "DELIVERED" && (
             <div className="space-y-3">
-              <div>
-                <Label>რამდენი ერთეული დაიტოვა მომხმარებელმა? (სულ {order.quantity})</Label>
+              <Field label={`რამდენი ერთეული დაიტოვა მომხმარებელმა? (სულ ${order.quantity})`}>
                 <Input type="number" min={1} max={order.quantity} value={kept} onChange={(e) => onKeptChange(e.target.value)} />
-              </div>
-              <div>
-                <Label>რეალურად გადახდილი თანხა</Label>
-                <Input type="number" step="0.01" min={0} value={cash} onChange={(e) => setCash(e.target.value)} />
-              </div>
+              </Field>
+              <Field label="რეალურად გადახდილი თანხა, ₾">
+                <Input type="number" step="0.01" min={0} value={cash} onChange={(e) => setCash(e.target.value)} className="text-right tabular-nums" />
+              </Field>
               {partial && (
-                <p className="text-xs text-amber-700 bg-amber-50 rounded p-2">
+                <p className="rounded-lg bg-amber-50 px-3 py-2 text-body text-amber-900">
                   ნაწილობრივი მიტანა: {order.quantity - keptNumber} ერთეული დაბრუნდება მარაგში.
                 </p>
               )}
@@ -176,20 +180,17 @@ export function OrderStageCell({ order }: { order: StageOrder }) {
 
           {(target === "REFUSED" || target === "RETURNED") && (
             <div className="space-y-3">
-              <div>
-                <Label>კურიერის საფასური ამ ამანათისთვის</Label>
-                <Input type="number" step="0.01" min={0} value={fee} onChange={(e) => setFee(e.target.value)} />
-                <p className="text-xs text-zinc-500 mt-1">
-                  ჩაიწერება ზარალად ამ შეკვეთაზე. უარზე კურიერის საფასური იგივეა, რაც მიწოდებაზე.
-                </p>
-              </div>
+              <Field label="კურიერის საფასური ამ ამანათისთვის, ₾"
+                hint="ჩაიწერება ზარალად ამ შეკვეთაზე. უარზე კურიერის საფასური იგივეა, რაც მიწოდებაზე.">
+                <Input type="number" step="0.01" min={0} value={fee} onChange={(e) => setFee(e.target.value)} className="text-right tabular-nums" />
+              </Field>
               {target === "REFUSED" && (
-                <p className="text-xs text-zinc-600 bg-zinc-50 rounded p-2">
+                <p className="rounded-lg bg-zinc-50 px-3 py-2 text-body text-zinc-700">
                   პროდუქტი დაბრუნდება მარაგში. შემოსავალი არ ჩაითვლება.
                 </p>
               )}
               {target === "RETURNED" && (
-                <p className="text-xs text-red-700 bg-red-50 rounded p-2">
+                <p className="rounded-lg bg-red-50 px-3 py-2 text-body text-red-800">
                   მომხმარებელს დაუბრუნდება {money(order.cashCollected ?? order.expectedPrice)} ბანკიდან, პროდუქტი დაბრუნდება მარაგში.
                 </p>
               )}
@@ -197,25 +198,24 @@ export function OrderStageCell({ order }: { order: StageOrder }) {
           )}
 
           {target === "CANCELLED" && (
-            <div>
-              <Label>მიზეზი (არასავალდებულო)</Label>
+            <Field label="მიზეზი (არასავალდებულო)">
               <Input value={reason} onChange={(e) => setReason(e.target.value)} />
-            </div>
+            </Field>
           )}
 
           {target && !["DELIVERED", "REFUSED", "RETURNED", "CANCELLED"].includes(target) && (
-            <p className="text-sm">გადავიდეს სტატუსზე „{STAGE_LABELS[target]}“?</p>
+            <p>გადავიდეს სტატუსზე „{STAGE_LABELS[target]}“?</p>
           )}
 
-          {error && <p className="text-sm text-red-600 whitespace-pre-line">{error}</p>}
+          {error && <p className="whitespace-pre-line text-red-700">{error}</p>}
 
           {target && (
-            <DialogFooter className="gap-2">
+            <DialogFooter>
               <Button variant="outline" onClick={() => { setTarget(null); setError(""); }} disabled={busy}>
                 უკან
               </Button>
-              <Button onClick={submit} disabled={busy}>
-                {busy ? "..." : `დადასტურება: ${STAGE_LABELS[target]}`}
+              <Button onClick={submit} loading={busy}>
+                დადასტურება: {STAGE_LABELS[target]}
               </Button>
             </DialogFooter>
           )}

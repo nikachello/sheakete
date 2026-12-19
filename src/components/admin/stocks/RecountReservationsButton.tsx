@@ -19,7 +19,7 @@ export function RecountReservationsButton() {
     if (!res.success) return setMessage(res.error);
     setMessage(
       res.data.length
-        ? res.data.map((c) => `${c.productTitle}: ${c.from} → ${c.to}`).join(" · ")
+        ? res.data.map((c) => `${c.productTitle}: ${c.from}-დან ${c.to}-მდე`).join(" · ")
         : "ყველაფერი სწორია, არაფერი შეცვლილა"
     );
     router.refresh();
@@ -27,10 +27,10 @@ export function RecountReservationsButton() {
 
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <Button variant="outline" size="sm" onClick={run} disabled={busy}>
-        {busy ? "..." : "რეზერვის გადათვლა"}
+      <Button variant="outline" size="sm" onClick={run} loading={busy}>
+        რეზერვის გადათვლა
       </Button>
-      {message && <span className="text-sm text-zinc-600">{message}</span>}
+      {message && <span className="text-zinc-700">{message}</span>}
     </div>
   );
 }
