@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireAdmin } from "@/lib/admin-auth";
+import { pageAccess } from "@/lib/admin-auth";
 import { getFinanceReport } from "@/services/financial/finance-report.service";
 import { getSettings } from "@/services/settings/settings.service";
 import { SegmentLink } from "@/components/admin/ui/segmented";
@@ -91,7 +91,7 @@ type TabId = (typeof TABS)[number]["id"];
 export default async function FinancesPage({ searchParams }: {
   searchParams: Promise<{ month?: string; range?: string; from?: string; to?: string; tab?: string }>;
 }) {
-  await requireAdmin();
+  await pageAccess("finances");
   const now = new Date();
   const { timeZone } = await getSettings();
   const params = await searchParams;

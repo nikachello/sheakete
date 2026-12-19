@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Phone } from "lucide-react";
-import { requireAdmin } from "@/lib/admin-auth";
+import { pageAccess } from "@/lib/admin-auth";
 import { getCustomer } from "@/services/customers/customer.service";
 import { CustomerOrders, StandingBadge } from "@/components/admin/customers/CustomerOrders";
 import { Page } from "@/components/admin/ui/page";
@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 
 /** Everything one phone number has ordered: is this a buyer to trust with a parcel? */
 export default async function CustomerPage({ params }: { params: Promise<{ phone: string }> }) {
-  await requireAdmin();
+  await pageAccess("customers");
   const customer = await getCustomer(decodeURIComponent((await params).phone));
   if (!customer) notFound();
   const { summary: s } = customer;

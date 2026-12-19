@@ -133,7 +133,7 @@ export interface SettlementInput {
   orderIds: string[];
 }
 
-export async function createSettlement(input: SettlementInput) {
+export async function createSettlement(input: SettlementInput, actor = "admin") {
   return prisma.$transaction(async (tx) => {
     const courier = await tx.courier.findUnique({ where: { id: input.courierId } });
     if (!courier) throw new SettlementError("კურიერი ვერ მოიძებნა");
@@ -182,7 +182,7 @@ export async function createSettlement(input: SettlementInput) {
         data: orders.map((o) => {
           const amount = expectedTransfer(o as LedgerOrder, input.feesDeducted);
           return {
-            orderId: o.id, kind: "SETTLED" as const, actor: "admin",
+            orderId: o.id, kind: "SETTLED" as const, actor,
             summary: `${courier.name}: ${formatMoney(amount)}${input.bankReference ? ` · ${input.bankReference}` : ""}`,
             data: { remittanceId: settlement.id, amount },
           };
@@ -208,7 +208,7 @@ export interface SettlementUpdate {
  * Corrects a recorded transfer or payment: its amount, date, reference and, for a transfer,
  * which orders it covers. Its bank record follows; removed orders become unsettled again.
  */
-export async function updateSettlement(input: SettlementUpdate) {
+export async function updateSettlement(input: SettlementUpdate, actor = "admin") {
   await prisma.$transaction(async (tx) => {
     const settlement = await tx.remittance.findUnique({
       where: { id: input.id },
@@ -249,7 +249,7 @@ export async function updateSettlement(input: SettlementUpdate) {
       await tx.order.updateMany({ where: { id: { in: removed }, remittanceId: input.id }, data: { remittanceId: null } });
       await tx.orderEvent.createMany({
         data: removed.map((orderId) => ({
-          orderId, kind: "EDITED" as const, actor: "admin", summary: `ამოღებულია ჩარიცხვიდან (${label})`,
+          orderId, kind: "EDITED" as const, actor, summary: `ამოღებულია ჩარიცხვიდან (${label})`,
         })),
       });
     }
@@ -276,7 +276,7 @@ export async function updateSettlement(input: SettlementUpdate) {
         data: orders.map((o) => {
           const amount = expectedTransfer(o as LedgerOrder, input.feesDeducted);
           return {
-            orderId: o.id, kind: "SETTLED" as const, actor: "admin",
+            orderId: o.id, kind: "SETTLED" as const, actor,
             summary: `${courierName}: ${formatMoney(amount)}${input.bankReference ? ` · ${input.bankReference}` : ""}`,
             data: { remittanceId: input.id, amount },
           };
@@ -287,7 +287,7 @@ export async function updateSettlement(input: SettlementUpdate) {
 }
 
 /** Removes a settlement entered by mistake: its bank record goes, its orders become unsettled again. */
-export async function deleteSettlement(id: string) {
+export async function deleteSettlement(id: string, actor = "admin") {
   await prisma.$transaction(async (tx) => {
     const settlement = await tx.remittance.findUnique({ where: { id }, include: { orders: { select: { id: true } } } });
     if (!settlement) throw new SettlementError("ჩანაწერი ვერ მოიძებნა");
@@ -300,7 +300,7 @@ export async function deleteSettlement(id: string) {
       await tx.order.updateMany({ where: { remittanceId: id }, data: { remittanceId: null } });
       await tx.orderEvent.createMany({
         data: orderIds.map((orderId) => ({
-          orderId, kind: "EDITED" as const, actor: "admin",
+          orderId, kind: "EDITED" as const, actor,
           summary: `ამოღებულია ჩარიცხვიდან (${formatMoney(settlement.totalAmount)}, ${settlement.dateReceived.toLocaleDateString("ka-GE")})`,
         })),
       });

@@ -31,18 +31,32 @@ export function checkAdminPassword(input: string): boolean {
   return timingSafeEqual(a, b);
 }
 
-export function createAdminSessionToken(now = Date.now()): string {
+// Owner: "<expiresAt>.<signature>". Staff: "<expiresAt>.<staffId>.<signature>".
+// The role is never in the token: it is read from the database on each request,
+// so a role change or a switched-off account takes effect at once.
+export function createAdminSessionToken(now = Date.now(), staffId?: string): string {
   const key = sessionKey();
   if (!key) throw new Error("ADMIN_PASSWORD is not configured");
-  const expiresAt = String(now + ADMIN_SESSION_MAX_AGE * 1000);
-  return `${expiresAt}.${sign(key, expiresAt)}`;
+  if (staffId !== undefined && !/^[\w-]+$/.test(staffId)) throw new Error("Invalid staff id");
+  const payload = [String(now + ADMIN_SESSION_MAX_AGE * 1000), ...(staffId ? [staffId] : [])].join(".");
+  return `${payload}.${sign(key, payload)}`;
+}
+
+/** Whose session this is: `{ staffId: null }` for the owner, or null when the token is not valid. */
+export function readAdminSessionToken(token: string | undefined, now = Date.now()): { staffId: string | null } | null {
+  const key = sessionKey();
+  if (!key || !token) return null;
+  const parts = token.split(".");
+  if (parts.length !== 2 && parts.length !== 3) return null;
+  const signature = parts[parts.length - 1];
+  const [expiresAt, staffId] = parts;
+  if (!signature || !/^\d+$/.test(expiresAt)) return null;
+  if (parts.length === 3 && !/^[\w-]+$/.test(staffId)) return null;
+  if (Number(expiresAt) <= now) return null;
+  if (!safeEqual(signature, sign(key, parts.slice(0, -1).join(".")))) return null;
+  return { staffId: parts.length === 3 ? staffId : null };
 }
 
 export function verifyAdminSessionToken(token: string | undefined, now = Date.now()): boolean {
-  const key = sessionKey();
-  if (!key || !token) return false;
-  const [expiresAt, signature, extra] = token.split(".");
-  if (!expiresAt || !signature || extra !== undefined || !/^\d+$/.test(expiresAt)) return false;
-  if (Number(expiresAt) <= now) return false;
-  return safeEqual(signature, sign(key, expiresAt));
+  return readAdminSessionToken(token, now) !== null;
 }

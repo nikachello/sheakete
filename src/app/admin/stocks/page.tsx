@@ -1,3 +1,4 @@
+import { pageAccess } from "@/lib/admin-auth";
 import {
   getStockLevels,
   getLowStockAlerts,
@@ -20,6 +21,7 @@ export const metadata = { title: "მარაგი" };
 export const dynamic = "force-dynamic";
 
 export default async function StocksPage() {
+  await pageAccess("stocks");
   const [stocks, alerts, abcData] = await Promise.all([
     getStockLevels(),
     getLowStockAlerts(),

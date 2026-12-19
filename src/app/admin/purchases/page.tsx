@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/admin-auth";
+import { pageAccess } from "@/lib/admin-auth";
 import { listPurchases } from "@/services/purchases/purchase.service";
 import { listProductWeights } from "@/services/settings/courier.service";
 import { getSettings } from "@/services/settings/settings.service";
@@ -11,7 +11,7 @@ export const metadata = { title: "შესყიდვები" };
 export const dynamic = "force-dynamic";
 
 export default async function PurchasesPage() {
-  await requireAdmin();
+  await pageAccess("purchases");
   const [purchases, products, weights, settings] = await Promise.all([
     listPurchases(),
     getProducts().catch(() => [] as { _id: string; title: string }[]),

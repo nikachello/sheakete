@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBox, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/admin-auth";
+import { pageAccess } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { capiConfig } from "@/lib/meta/outbox";
 import { attributionSchema } from "@/lib/meta/shared";
@@ -37,7 +37,7 @@ const STATUS_TONE: Record<string, BadgeTone> = {
 export default async function TrackingPage({ searchParams }: {
   searchParams: Promise<{ orderId?: string }>;
 }) {
-  await requireAdmin();
+  await pageAccess("tracking");
   const { orderId: requestedId } = await searchParams;
   const id = z.string().uuid().safeParse(requestedId);
   const [order, events] = await Promise.all([

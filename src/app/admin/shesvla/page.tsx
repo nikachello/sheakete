@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Field } from "@/components/admin/ui/field";
 
 export default function LoginPage() {
+  const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -17,12 +18,12 @@ export default function LoginPage() {
     setLoading(true);
     setError("");
     try {
-      const res = await loginAdmin(password);
+      const res = await loginAdmin(password, name);
       if (!res.success) {
         setError(res.error);
         return;
       }
-      router.push("/admin/today");
+      router.push(res.home);
       router.refresh();
     } catch {
       setError("დაფიქსირდა შეცდომა. სცადეთ თავიდან.");
@@ -36,14 +37,16 @@ export default function LoginPage() {
       <form onSubmit={handleLogin} className="w-full max-w-[360px] space-y-4 rounded-xl border border-zinc-200 bg-white p-6">
         <div>
           <h1 className="text-title font-bold">ადმინისტრაცია</h1>
-          <p className="mt-0.5 text-zinc-500">შესასვლელად შეიყვანეთ პაროლი.</p>
+          <p className="mt-0.5 text-zinc-500">შეიყვანეთ თქვენი სახელი და პაროლი.</p>
         </div>
+        <Field label="სახელი" htmlFor="name" hint="მფლობელი ამ ველს ცარიელს ტოვებს.">
+          <Input id="name" autoComplete="username" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
         <Field label="პაროლი" htmlFor="password" error={error || undefined}>
           <Input
             id="password"
             type="password"
             autoComplete="current-password"
-            autoFocus
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />

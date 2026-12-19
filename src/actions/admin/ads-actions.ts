@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/admin-auth";
+import { requireAccess } from "@/lib/admin-auth";
 import { monthDays } from "@/lib/ad-spend";
 import { getProducts } from "@/actions/admin/products-actions";
 import { AdSyncError, setCampaignProduct, syncAdSpend, type SyncResult } from "@/services/ads/meta-ads.service";
@@ -20,7 +20,7 @@ const monthInput = z.object({ year: z.number().int().min(2020).max(2100), month:
 /** Sync the last days now, or (with a month) re-read that whole month. */
 export async function syncAdSpendNow(rawMonth?: unknown): Promise<Result<SyncResult>> {
   try {
-    await requireAdmin();
+    await requireAccess("settings");
     const range = rawMonth === undefined ? undefined : (() => {
       const { year, month } = monthInput.parse(rawMonth);
       return monthDays(year, month);
@@ -38,7 +38,7 @@ export async function syncAdSpendNow(rawMonth?: unknown): Promise<Result<SyncRes
 /** Link a campaign to the product it advertises (null = unlink). */
 export async function linkCampaignProduct(campaignId: unknown, productId: unknown): Promise<Result> {
   try {
-    await requireAdmin();
+    await requireAccess("settings");
     const id = z.string().min(1).max(64).parse(campaignId);
     const pid = z.string().min(1).max(128).nullable().parse(productId);
     let product: { id: string; title: string } | null = null;

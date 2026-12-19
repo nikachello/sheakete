@@ -1,7 +1,8 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/admin-auth";
+import { requireAccess, requireAdmin } from "@/lib/admin-auth";
+import { audit } from "@/services/staff/audit.service";
 import { ExpenseRepository } from "@/repositories/expense.repository";
 import { founderLoanService } from "@/services/expenses/founder-loan.service";
 import { createExpenseSchema } from "@/validations/expense.validation";
@@ -88,7 +89,7 @@ export async function getExpenseStats(month: number, year: number) {
 
 export async function createExpense(rawData: unknown) {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("expenses");
     // Validate input (amount must be positive)
     const data = createExpenseSchema.parse(rawData);
 
@@ -137,6 +138,7 @@ export async function createExpense(rawData: unknown) {
     revalidatePath("/admin/expenses");
     revalidatePath("/admin/finances");
 
+    await audit(viewer, `დაამატა ხარჯი: ${data.description || data.type}, ${data.amount} ₾`);
     return { success: true, data: expense };
   } catch (error) {
     console.error("Failed to create expense:", error);
@@ -159,7 +161,7 @@ export async function createExpense(rawData: unknown) {
  */
 export async function deleteExpense(rawId: unknown) {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("expenses");
     const id = z.string().uuid().parse(rawId);
     const removed = await prisma.$transaction(async (tx) => {
       const expense = await tx.expense.findUnique({ where: { id } });
@@ -175,6 +177,7 @@ export async function deleteExpense(rawId: unknown) {
       return { success: false, error: "ეს Meta-დან ავტომატურად მოდის — წაშლის შემდეგ ისევ დაბრუნდება" };
     }
     console.info("Expense deleted:", JSON.stringify(removed));
+    await audit(viewer, `წაშალა ხარჯი: ${removed.description || removed.type}, ${removed.amount} ₾`);
 
     revalidatePath("/admin/expenses");
     revalidatePath("/admin/finances");
@@ -198,10 +201,11 @@ export async function getFounderLoanBalance() {
 
 export async function repayFounderLoan(amount: number, note?: string) {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("expenses");
     const parsedAmount = z.number().positive().finite().parse(amount);
     const parsedNote = z.string().trim().max(500).optional().parse(note);
     await founderLoanService.repayFounderLoan(parsedAmount, parsedNote);
+    await audit(viewer, `დამფუძნებელს დაუბრუნა ${parsedAmount} ₾`);
 
     revalidatePath("/admin/expenses");
     revalidatePath("/admin/finances");

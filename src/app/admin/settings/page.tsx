@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/admin-auth";
+import { pageAccess } from "@/lib/admin-auth";
 import { getSettings } from "@/services/settings/settings.service";
 import {
   listActivePlaces,
@@ -35,7 +35,7 @@ const TABS = [
 type Tab = (typeof TABS)[number]["id"];
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  await requireAdmin();
+  await pageAccess("settings");
   const { tab: raw } = await searchParams;
   const tab: Tab = TABS.some((t) => t.id === raw) ? (raw as Tab) : "general";
   const settings = await getSettings();

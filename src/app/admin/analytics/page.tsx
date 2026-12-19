@@ -1,5 +1,5 @@
 import { RefreshCw } from "lucide-react";
-import { requireAdmin } from "@/lib/admin-auth";
+import { pageAccess } from "@/lib/admin-auth";
 import { analyticsSigningKey } from "@/lib/site-analytics/identity";
 import { readSiteAnalytics } from "@/services/analytics/site-analytics.service";
 import { TrafficChart } from "@/components/admin/analytics/TrafficChart";
@@ -52,7 +52,7 @@ function SimpleTable({ head, rows, empty, first = "max-w-[320px]" }: {
 }
 
 export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ range?: string; from?: string; to?: string }> }) {
-  await requireAdmin();
+  await pageAccess("analytics");
   const report = await readSiteAnalytics(await searchParams);
   const { period } = report;
   const query = period.range ? `range=${period.range}` : `from=${period.from}&to=${period.to}`;

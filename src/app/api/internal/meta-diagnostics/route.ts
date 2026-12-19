@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { requireAdmin } from "@/lib/admin-auth";
+import { requireAccess } from "@/lib/admin-auth";
 import { capiConfig } from "@/lib/meta/outbox";
 import { purchaseProbe } from "@/lib/meta/diagnostic";
 
@@ -9,7 +9,7 @@ export const maxDuration = 60;
 // POST only, authenticated, same-origin, and explicitly test-code guarded.
 // Viewing diagnostics/normal scheduler runs must never generate synthetic purchases.
 export async function POST(request: Request) {
-  try { await requireAdmin(); }
+  try { await requireAccess("tracking"); }
   catch { return Response.json({ error: "Unauthorized" }, { status: 401 }); }
   const origin = new URL(request.url).origin;
   if (request.headers.get("origin") !== origin) {

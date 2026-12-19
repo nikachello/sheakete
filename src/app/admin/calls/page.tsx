@@ -1,7 +1,7 @@
 import { formatPhone } from "@/lib/phone";
 import Link from "next/link";
 import { Phone } from "lucide-react";
-import { requireAdmin } from "@/lib/admin-auth";
+import { pageAccess } from "@/lib/admin-auth";
 import { getCallQueue } from "@/services/calls/call-queue.service";
 import { fillScript, type QueueReason } from "@/lib/call-queue";
 import { ageLabel } from "@/lib/today";
@@ -31,7 +31,7 @@ const REASON_LABELS: Record<QueueReason, string> = {
 };
 
 export default async function CallsPage({ searchParams }: { searchParams: Promise<{ lead?: string }> }) {
-  await requireAdmin();
+  await pageAccess("calls");
   const { lead: selectedId } = await searchParams;
   const { now, settings, queue, head, current, tries, samePhone, standing, customerKey } = await getCallQueue(new Date(), selectedId);
   const blocked = current ? findBlocked(await getBlocklist(), current.customerPhone) : null;

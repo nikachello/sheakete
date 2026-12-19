@@ -527,3 +527,33 @@ model AdSync {
   lastOkAt  DateTime?
   lastError String?
 }
+
+// People who sign in to the admin with their own name and password.
+// The owner signs in with ADMIN_PASSWORD and has no row here.
+enum StaffRole {
+  MANAGER    // everything except staff accounts and settings
+  OPERATOR   // calls, leads, orders, customers
+  WAREHOUSE  // orders, stock, customers
+  ACCOUNTANT // finances, expenses, courier account, purchases, orders, customers
+}
+
+model Staff {
+  id           String    @id @default(uuid())
+  name         String    @unique // also the sign-in name; stored trimmed, matched case-insensitively
+  passwordHash String
+  role         StaffRole
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  lastLoginAt  DateTime?
+}
+
+// Who did what outside the order history: money, stock, settings, staff, sign-ins.
+model AuditLog {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+  actor     String   // the person's name at the time ("მფლობელი" for the owner)
+  staffId   String?  // null for the owner
+  summary   String
+
+  @@index([createdAt])
+}

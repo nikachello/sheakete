@@ -1,3 +1,4 @@
+import { pageAccess } from "@/lib/admin-auth";
 import {
   getExpensesByMonth,
   getExpenseStats,
@@ -30,6 +31,7 @@ export const metadata = { title: "ხარჯები" };
 export const dynamic = "force-dynamic";
 
 export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+  await pageAccess("expenses");
   // Months in the shop's time zone (the server runs in UTC): this one and the 23 before.
   const { timeZone } = await getSettings();
   const now = new Date();

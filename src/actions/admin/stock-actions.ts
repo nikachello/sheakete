@@ -1,7 +1,8 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/admin-auth";
+import { requireAccess, requireAdmin } from "@/lib/admin-auth";
+import { audit } from "@/services/staff/audit.service";
 import { stockManager } from "@/services/inventory/stock-manager.service";
 import { revalidatePath } from "next/cache";
 import { StockMovementType } from "@prisma-client";
@@ -52,7 +53,7 @@ export async function addStockAction(rawData: {
   notes?: string;
 }) {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("stocks");
     const parsed = addStockSchema.safeParse(rawData);
     if (!parsed.success) {
       return { success: false, error: "არასწორი მონაცემები" };
@@ -70,6 +71,7 @@ export async function addStockAction(rawData: {
       notes: data.notes,
     });
 
+    await audit(viewer, `მარაგის კორექცია: ${data.productTitle}, ${data.quantity > 0 ? "+" : ""}${data.quantity}`);
     revalidatePath("/admin/stocks");
     return { success: true };
   } catch (error) {
@@ -87,8 +89,9 @@ export async function addStockAction(rawData: {
  */
 export async function recountReservationsAction() {
   try {
-    await requireAdmin();
+    const viewer = await requireAccess("stocks");
     const changed = await stockManager.recountReservations();
+    await audit(viewer, "გადათვალა რეზერვი");
     revalidatePath("/admin/stocks");
     revalidatePath("/admin/today");
     return { success: true as const, data: changed };

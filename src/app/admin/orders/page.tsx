@@ -1,3 +1,4 @@
+import { pageAccess } from "@/lib/admin-auth";
 import { getOrders } from "@/actions/admin/orders-actions";
 import { AddOrderDialog } from "@/components/admin/orders/AddNewOrderDialog";
 import { Page } from "@/components/admin/ui/page";
@@ -11,6 +12,7 @@ export const metadata = { title: "შეკვეთები" };
 export const dynamic = "force-dynamic";
 
 export default async function OrdersPage() {
+  await pageAccess("orders");
   const [ordersRes, { timeZone }] = await Promise.all([getOrders(), getSettings()]);
   if (!ordersRes.success || !ordersRes.data) {
     throw new Error("Failed to load orders");

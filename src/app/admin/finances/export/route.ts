@@ -1,4 +1,5 @@
-import { isAdmin } from "@/lib/admin-auth";
+import { currentStaff } from "@/lib/admin-auth";
+import { canAccess } from "@/lib/staff";
 import { parseYearMonth } from "@/lib/months";
 import { toCsv } from "@/lib/csv";
 import { toXlsx } from "@/lib/xlsx";
@@ -12,7 +13,8 @@ export const dynamic = "force-dynamic";
  * With &format=xlsx → the accountant's workbook: summary, money, orders, courier transfers, expenses, stock.
  */
 export async function GET(request: Request) {
-  if (!(await isAdmin())) return new Response("Unauthorized", { status: 401 });
+  const viewer = await currentStaff();
+  if (!viewer || !canAccess(viewer.role, "finances")) return new Response("Unauthorized", { status: 401 });
   const params = new URL(request.url).searchParams;
   const month = params.get("month") ?? undefined;
   if (params.get("format") === "xlsx") {

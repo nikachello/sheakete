@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Phone } from "lucide-react";
-import { requireAdmin } from "@/lib/admin-auth";
+import { pageAccess } from "@/lib/admin-auth";
 import { getOrderPage } from "@/services/customers/customer.service";
 import { CustomerOrders, StandingBadge, customerLine } from "@/components/admin/customers/CustomerOrders";
 import { HistoryList } from "@/components/admin/orders/OrderHistoryDialog";
@@ -41,7 +41,7 @@ function Line({ label, value, strong, negative }: { label: string; value: string
 
 /** One order on its own page: what was ordered, the money, who it is for, and everything that happened to it. */
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireAdmin();
+  await pageAccess("orders");
   const found = await getOrderPage((await params).id);
   if (!found) notFound();
   const { order: full, customer } = found;

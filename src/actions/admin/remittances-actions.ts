@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/admin-auth";
+import { requireAccess, type Viewer } from "@/lib/admin-auth";
+import type { Section } from "@/lib/staff";
+import { audit } from "@/services/staff/audit.service";
 import {
   createSettlement,
   deleteSettlement,
@@ -46,10 +48,12 @@ function revalidateMoney() {
   revalidatePath("/admin/settings");
 }
 
-async function run(action: () => Promise<unknown>, fallback: string): Promise<Result> {
+/** `what` is the audit line, written only when the action went through. */
+async function run(section: Section, what: string, action: (viewer: Viewer) => Promise<unknown>, fallback: string): Promise<Result> {
   try {
-    await requireAdmin();
-    await action();
+    const viewer = await requireAccess(section);
+    await action(viewer);
+    await audit(viewer, what);
     revalidateMoney();
     return { success: true };
   } catch (error) {
@@ -62,18 +66,18 @@ async function run(action: () => Promise<unknown>, fallback: string): Promise<Re
 
 /** Money that moved with a courier: their transfer to us, or our payment to them. */
 export async function recordSettlement(raw: unknown) {
-  return run(() => createSettlement(settlementSchema.parse(raw)), "ჩანაწერი ვერ შეინახა");
+  return run("remittances", "ჩაწერა კურიერთან ანგარიშსწორება", (v) => createSettlement(settlementSchema.parse(raw), v.name), "ჩანაწერი ვერ შეინახა");
 }
 
 /** Corrects a recorded transfer or payment, including which orders a transfer covers. */
 export async function editSettlement(raw: unknown) {
-  return run(() => updateSettlement(settlementUpdateSchema.parse(raw)), "ჩანაწერი ვერ შეინახა");
+  return run("remittances", "შეცვალა კურიერთან ანგარიშსწორება", (v) => updateSettlement(settlementUpdateSchema.parse(raw), v.name), "ჩანაწერი ვერ შეინახა");
 }
 
 export async function removeSettlement(id: string) {
-  return run(() => deleteSettlement(z.string().uuid().parse(id)), "ჩანაწერი ვერ წაიშალა");
+  return run("remittances", "წაშალა კურიერთან ანგარიშსწორება", (v) => deleteSettlement(z.string().uuid().parse(id), v.name), "ჩანაწერი ვერ წაიშალა");
 }
 
 export async function saveCourierAction(raw: unknown) {
-  return run(() => saveCourier(courierSchema.parse(raw)), "კურიერი ვერ შეინახა");
+  return run("settings", "შეცვალა კურიერი", () => saveCourier(courierSchema.parse(raw)), "კურიერი ვერ შეინახა");
 }
