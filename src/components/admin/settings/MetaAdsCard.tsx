@@ -16,9 +16,10 @@ import { Input } from "@/components/ui/input";
 import { monthName } from "@/lib/months";
 import type { AdCampaignRow, AdSyncStatus } from "@/services/ads/meta-ads.service";
 import { formatMoney } from "@/lib/money";
+import { formatDateTime } from "@/lib/format-date";
 
 const money = formatMoney;
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("ka-GE") : "—");
+const when = (iso: string | null) => (iso ? formatDateTime(iso) : "—");
 
 function CampaignRow({ c, products }: { c: AdCampaignRow; products: { id: string; title: string }[] }) {
   const [value, setValue] = useState(c.productId ?? "");

@@ -28,9 +28,10 @@ import {
 } from "@/components/ui/dialog";
 import { COST_LABELS, MODE_LABELS, PurchaseFormDialog, type ProductOption } from "./PurchaseFormDialog";
 import { formatMoney } from "@/lib/money";
+import { formatDate } from "@/lib/format-date";
 
 const money = formatMoney;
-const date = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("ka-GE") : "—");
+const date = (d: Date | string | null) => (d ? formatDate(d) : "—");
 
 const STATUS: Record<string, { label: string; tone: BadgeTone }> = {
   ORDERED: { label: "შეკვეთილია", tone: "neutral" },

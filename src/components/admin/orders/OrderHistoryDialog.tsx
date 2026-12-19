@@ -19,12 +19,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { formatDateTime } from "@/lib/format-date";
 
-// Formatted in the browser, so times are in the viewer's timezone.
-const when = (iso: string) =>
-  new Date(iso).toLocaleString("ka-GE", {
-    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
-  });
+const when = (iso: string) => formatDateTime(iso);
 
 const show = (v: unknown) =>
   v === null || v === undefined || v === "" ? "—" : typeof v === "boolean" ? (v ? "კი" : "არა") : String(v);

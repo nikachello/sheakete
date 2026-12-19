@@ -19,9 +19,10 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { formatMoney } from "@/lib/money";
+import { formatDate } from "@/lib/format-date";
 
 const money = formatMoney;
-const date = (d: Date | string) => new Date(d).toLocaleDateString("ka-GE");
+const date = (d: Date | string) => formatDate(d);
 const num = (s: string) => Number(s.trim().replace(",", "."));
 
 export function CourierAccounts({ accounts, settlements }: { accounts: CourierAccount[]; settlements: SettlementView[] }) {

@@ -44,7 +44,9 @@ const DialogContent = React.forwardRef<
       {...props}
     >
       {/* Only this part scrolls; the header and footer stick to its edges. */}
-      <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 pb-4">
+      {/* No bottom padding when a footer is last: Chrome keeps sticky elements inside the
+          padding, which would leave a strip of scrolling content under the footer. */}
+      <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 pb-4 has-[[data-dialog-footer]]:pb-0">
         {children}
       </div>
       <DialogPrimitive.Close className="absolute right-2.5 top-2.5 z-20 grid size-7 place-items-center rounded-lg text-zinc-500 transition-colors duration-100 hover:bg-zinc-100 hover:text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 disabled:pointer-events-none">
@@ -76,9 +78,10 @@ const DialogFooter = ({
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
+    data-dialog-footer=""
     className={cn(
       // Stays at the bottom while the body scrolls.
-      "sticky bottom-0 z-10 -mx-4 -mb-4 mt-auto flex flex-col-reverse gap-2 border-t border-zinc-200 bg-white px-4 py-3 sm:flex-row sm:justify-end",
+      "sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col-reverse gap-2 border-t border-zinc-200 bg-white px-4 py-3 sm:flex-row sm:justify-end",
       className
     )}
     {...props}

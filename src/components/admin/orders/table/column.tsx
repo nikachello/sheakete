@@ -8,6 +8,7 @@ import { Order, OrderStatus, PaymentStatus } from "@prisma-client";
 import { formatMoney } from "@/lib/money";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-labels";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { formatDate, formatDateTime } from "@/lib/format-date";
 
 export type EnrichedOrder = Order & {
   profit: number;
@@ -39,10 +40,7 @@ const empty = <span className="text-zinc-400">—</span>;
 const moneyOrEmpty = (v: number | null | undefined, show = (n: number) => n !== 0) =>
   v != null && show(v) ? formatMoney(v) : empty;
 
-const dateTime = (d: Date | string) => {
-  const date = new Date(d);
-  return `${date.toLocaleDateString("ka-GE", { day: "2-digit", month: "2-digit", year: "numeric" })} ${date.toLocaleTimeString("ka-GE", { hour: "2-digit", minute: "2-digit" })}`;
-};
+const dateTime = (d: Date | string) => formatDateTime(d);
 
 /** Refused or cancelled orders were never paid: nothing is waiting to be collected. */
 const NOTHING_TO_COLLECT: readonly OrderStatus[] = ["REFUSED", "CANCELLED"];
@@ -188,7 +186,7 @@ export const orderColumnsEnhanced = [
     header: "დაბრუნდა",
     cell: (info) => {
       const date = info.getValue();
-      return date ? new Date(date).toLocaleDateString("ka-GE") : empty;
+      return date ? formatDate(date as Date | string) : empty;
     },
     filterFn: dateRangeFilter,
     meta: { title: "დაბრუნების თარიღი" } satisfies ColumnMeta,
