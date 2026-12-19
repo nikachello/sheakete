@@ -82,6 +82,22 @@ export function UnitEconomicsSection({ unit, products, current: c, costPerLead, 
                 </p>
                 <Outcomes title="ქალაქი / სოფელი" rows={unit.byCity} />
                 {unit.byCourier.length > 1 && <Outcomes title="კურიერი" rows={unit.byCourier} />}
+                {unit.refusalReasons.length > 0 && (
+                  <div>
+                    <p className="mb-1.5 text-caption text-zinc-500">რატომ მოვიდა უკან</p>
+                    <ul className="space-y-1.5">
+                      {unit.refusalReasons.map((r) => (
+                        <li key={r.reason} className="grid grid-cols-[11rem_1fr_2rem] items-center gap-2">
+                          <span className="truncate">{r.reason}</span>
+                          <span className="h-1.5 rounded-full bg-zinc-100">
+                            <span className="block h-1.5 rounded-full bg-zinc-900" style={{ width: `${(r.count / unit.refusalReasons[0].count) * 100}%` }} />
+                          </span>
+                          <span className="text-right tabular-nums text-zinc-600">{r.count}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 <p className="text-caption text-zinc-500">
                   დაკარგული = კურიერის საფასური უკან მოსულ ამანათებზე.
                 </p>

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { formatPhone } from "@/lib/phone";
 import { createColumnHelper, ColumnDef, FilterFn } from "@tanstack/react-table";
 import { OrderStageCell } from "./OrderStageCell";
@@ -89,7 +90,7 @@ export const orderColumnsEnhanced = [
     header: "მომხმარებელი",
     cell: (info) => (
       <>
-        <span className="font-bold">{info.getValue()}</span>
+        <Link href={`/admin/orders/${info.row.original.id}`} className="font-bold hover:underline" title="შეკვეთის გვერდი">{info.getValue()}</Link>
         <span className="ml-1.5 font-mono text-caption text-zinc-500" title="შეკვეთის ნომერი">{orderCode(info.row.original.id)}</span>
       </>
     ),

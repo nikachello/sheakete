@@ -61,7 +61,7 @@ function Row({ order, meta, actions }: { order: Order; meta: React.ReactNode; ac
         </div>
         <div className="text-caption text-zinc-600">{meta}</div>
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1 md:shrink-0 md:flex-nowrap">
         {actions}
         <OrderEditButton order={order} />
         <OrderHistoryButton orderId={order.id} title={order.customerName} />
@@ -124,11 +124,12 @@ export default async function TodayPage() {
 
       {/* Today so far, against an average day of the last week */}
       <div className="space-y-1.5">
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-zinc-200 bg-zinc-200 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-zinc-200 bg-zinc-200 sm:grid-cols-4 lg:grid-cols-7 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">
           <Pulse label="ახალი ლიდი" today={pulse.leadsToday} avg={pulse.week.leads} />
           <Pulse label="დადასტურდა" today={pulse.confirmed} avg={pulse.week.confirmed} />
           <Pulse label="გაიგზავნა" today={pulse.shipped} avg={pulse.week.shipped} />
-          <Pulse label="მიტანილი" today={pulse.delivered} avg={pulse.week.delivered} />
+          <Pulse label="მიტანილი შეკვეთა" today={pulse.delivered} avg={pulse.week.delivered} />
+          <Pulse label="გაყიდული ერთეული" today={pulse.unitsSold} avg={pulse.week.unitsSold} />
           <Pulse label="უარი" today={pulse.refused} avg={pulse.week.refused} inverse />
           <div className="bg-white px-4 py-2.5">
             <div className="text-caption text-zinc-500">დადასტურება, 30 დღე</div>

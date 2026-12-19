@@ -118,7 +118,7 @@ export function ExpenseForm({ months, defaultMonth }: { months: YM[]; defaultMon
                 type="text"
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                placeholder="Facebook Ads Campaign #1"
+                placeholder="მაგ. Facebook-ის რეკლამა, დეკემბერი"
               />
             </Field>
 

@@ -75,7 +75,7 @@ export async function confirmLead(id: string) {
     console.error("Error confirming lead:", error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : "Failed to confirm lead",
+      error: error instanceof Error ? error.message : "ლიდი ვერ დადასტურდა",
     };
   }
 }
@@ -105,7 +105,7 @@ export async function cancelLead(id: string, reason?: string) {
     return { success: true, order: updatedOrder };
   } catch (error) {
     console.error("Error cancelling lead:", error);
-    return { success: false, error: error instanceof Error ? error.message : "Failed to cancel lead" };
+    return { success: false, error: error instanceof Error ? error.message : "ლიდი ვერ გაუქმდა" };
   }
 }
 
@@ -124,7 +124,7 @@ export async function markAsNoAnswer(id: string, note?: string) {
     return { success: true, order: updatedOrder };
   } catch (error) {
     console.error("Error marking as no answer:", error);
-    return { success: false, error: error instanceof Error ? error.message : "Failed to update lead" };
+    return { success: false, error: error instanceof Error ? error.message : "ლიდი ვერ შეიცვალა" };
   }
 }
 
@@ -196,7 +196,7 @@ export async function confirmLeadAndCreateOrder(
     }
     return {
       success: false,
-      error: error instanceof Error ? error.message : "Failed to convert lead",
+      error: error instanceof Error ? error.message : "ლიდი ვერ გადავიდა შეკვეთაში",
     };
   }
 }

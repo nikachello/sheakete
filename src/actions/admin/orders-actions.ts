@@ -103,7 +103,7 @@ export async function createOrder(rawData: unknown) {
       return { success: false, errors: fieldErrors };
     }
 
-    return { success: false, error: errorMessage(error, "Failed to create order") };
+    return { success: false, error: errorMessage(error, "შეკვეთა ვერ შეიქმნა") };
   }
 }
 
@@ -269,7 +269,7 @@ export async function getOrders() {
     return { success: true, data: orders };
   } catch (error) {
     console.error("Failed to get orders:", error);
-    return { success: false, error: "Failed to fetch orders" };
+    return { success: false, error: "შეკვეთები ვერ ჩაიტვირთა" };
   }
 }
 

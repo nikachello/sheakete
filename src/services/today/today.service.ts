@@ -14,6 +14,7 @@ import { courierAccounts } from "@/services/couriers/settlement.service";
 import { stockManager } from "@/services/inventory/stock-manager.service";
 import type { StockAlert } from "@/types/stock.types";
 import { dailyAverage, isQuiet } from "@/lib/lead-pulse";
+import { unitTotals } from "@/lib/units";
 import { getLeadOutcomes } from "@/services/leads/lead-outcomes.service";
 
 const LIST_LIMIT = 100;
@@ -87,11 +88,18 @@ export async function getToday(now = new Date()) {
     }),
   ]);
 
-  const [confirmedAt, shippedAt, tries] = await Promise.all([
+  const [confirmedAt, shippedAt, tries, soldSince] = await Promise.all([
     enteredAt(toShip.map((o) => o.id), OrderStatus.CONFIRMED),
     enteredAt(inTransit.map((o) => o.id), OrderStatus.SHIPPED),
     noAnswerTries(noAnswer.map((o) => o.id)),
+    // Units the customers kept, today and in the 7 days before (one order can hold several).
+    prisma.order.findMany({
+      where: { status: OrderStatus.DELIVERED, deliveredAt: { gte: dayRangeInZone(now, settings.timeZone, -7).start, lt: today.end } },
+      select: { status: true, quantity: true, deliveredQuantity: true, deliveredAt: true },
+    }),
   ]);
+  const soldToday = unitTotals(soldSince.filter((o) => o.deliveredAt! >= today.start)).units;
+  const soldWeek = unitTotals(soldSince.filter((o) => o.deliveredAt! < today.start)).units;
   const moved = (s: OrderStatus) => movesToday.find((m) => m.toStatus === s)?._count._all ?? 0;
 
   // "Is today normal?": the last 7 full days before today, and when the last
@@ -143,6 +151,7 @@ export async function getToday(now = new Date()) {
     pulse: {
       leadsToday,
       leadsYesterday,
+      unitsSold: soldToday,
       confirmed: moved(OrderStatus.CONFIRMED),
       shipped: moved(OrderStatus.SHIPPED),
       delivered: moved(OrderStatus.DELIVERED),
@@ -150,6 +159,7 @@ export async function getToday(now = new Date()) {
       // Per-day averages over the 7 days before today.
       week: {
         leads: dailyAverage(leadsWeek, 7),
+        unitsSold: dailyAverage(soldWeek, 7),
         confirmed: movedWeek(OrderStatus.CONFIRMED),
         shipped: movedWeek(OrderStatus.SHIPPED),
         delivered: movedWeek(OrderStatus.DELIVERED),

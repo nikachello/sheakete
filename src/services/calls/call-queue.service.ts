@@ -1,4 +1,5 @@
 import { OrderStatus, OrderType } from "@prisma-client";
+import { getCustomer } from "@/services/customers/customer.service";
 import { prisma } from "@/lib/prisma";
 import { buildCallQueue } from "@/lib/call-queue";
 import { getSettings } from "@/services/settings/settings.service";
@@ -28,14 +29,11 @@ export async function getCallQueue(now = new Date(), selectedId?: string) {
           where: { orderId: current.id, kind: "STAGE_CHANGED", toStatus: OrderStatus.NO_ANSWER },
         }),
         // Same number ordered before (or twice now): the caller should know.
-        prisma.order.findMany({
-          where: { customerPhone: current.customerPhone, id: { not: current.id } },
-          orderBy: { createdAt: "desc" },
-          take: 5,
-          select: { id: true, createdAt: true, status: true, productTitle: true },
-        }),
+        getCustomer(current.customerPhone),
       ])
-    : [0, []];
+    : [0, null];
 
-  return { now, settings, queue, head, current, tries, samePhone };
+  // Everything else this number ordered, however the number was typed.
+  const others = samePhone?.orders.filter((o) => o.id !== current?.id).slice(0, 5) ?? [];
+  return { now, settings, queue, head, current, tries, samePhone: others, standing: others.length > 0 ? samePhone!.summary.standing : null, customerKey: samePhone?.key ?? null };
 }

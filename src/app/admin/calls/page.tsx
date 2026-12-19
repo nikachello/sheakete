@@ -7,6 +7,9 @@ import { fillScript, type QueueReason } from "@/lib/call-queue";
 import { ageLabel } from "@/lib/today";
 import { formatMoney } from "@/lib/money";
 import { STAGE_LABELS } from "@/lib/orders/stages";
+import { STANDING_LABELS } from "@/lib/customers";
+import { getBlocklist } from "@/services/customers/blocklist.service";
+import { findBlocked } from "@/lib/blocklist";
 import { LeadActions } from "@/components/admin/leads/table/columns";
 import { OrderHistoryButton } from "@/components/admin/orders/OrderHistoryDialog";
 import { OrderEditButton } from "@/components/admin/orders/OrderEditDialog";
@@ -30,7 +33,8 @@ const REASON_LABELS: Record<QueueReason, string> = {
 export default async function CallsPage({ searchParams }: { searchParams: Promise<{ lead?: string }> }) {
   await requireAdmin();
   const { lead: selectedId } = await searchParams;
-  const { now, settings, queue, head, current, tries, samePhone } = await getCallQueue(new Date(), selectedId);
+  const { now, settings, queue, head, current, tries, samePhone, standing, customerKey } = await getCallQueue(new Date(), selectedId);
+  const blocked = current ? findBlocked(await getBlocklist(), current.customerPhone) : null;
   const when = (d: Date) =>
     d.toLocaleString("ka-GE", { timeZone: settings.timeZone, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   // Everyone waiting except the lead on the card.
@@ -107,15 +111,27 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
                 </>
               )}
             </dl>
+            {blocked && (
+              <Banner tone="critical" title="ეს ნომერი შავ სიაშია">
+                {blocked.note || "მიზეზი მითითებული არ არის."}{" "}
+                {customerKey && <Link href={`/admin/customers/${customerKey}`} className="underline underline-offset-2">მყიდველის გვერდი</Link>}
+              </Banner>
+            )}
             {samePhone.length > 0 && (
-              <Banner tone="warning" title={`ამ ნომერს სხვა განაცხადებიც აქვს (${samePhone.length})`}>
+              <Banner
+                tone={standing === "risky" ? "critical" : standing === "good" ? "info" : "warning"}
+                title={`${standing ? STANDING_LABELS[standing] : "ამ ნომერს სხვა განაცხადებიც აქვს"} (${samePhone.length} სხვა განაცხადი)`}
+              >
                 <ul>
                   {samePhone.map((o) => (
                     <li key={o.id}>
-                      {when(o.createdAt)} · {o.productTitle ?? "—"} · {STAGE_LABELS[o.status]}
+                      <Link href={`/admin/orders/${o.id}`} className="hover:underline">
+                        {when(o.createdAt)} · {o.productTitle ?? "—"} · {STAGE_LABELS[o.status]}
+                      </Link>
                     </li>
                   ))}
                 </ul>
+                {customerKey && <Link href={`/admin/customers/${customerKey}`} className="underline underline-offset-2">მყიდველის გვერდი</Link>}
               </Banner>
             )}
             {settings.callScript && (

@@ -15,7 +15,11 @@ const VALUE_TONE: Record<StatTone, string> = {
 export function StatGrid({ children, className, columns = 4 }: { children: React.ReactNode; className?: string; columns?: 2 | 3 | 4 | 5 }) {
   const cols = { 2: "sm:grid-cols-2", 3: "sm:grid-cols-3", 4: "sm:grid-cols-2 lg:grid-cols-4", 5: "sm:grid-cols-3 lg:grid-cols-5" }[columns];
   return (
-    <div className={cn("grid grid-cols-1 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-200 gap-px", cols, className)}>
+    // Two per row on a phone (a lone last figure takes the whole row), so four figures are not a full screen.
+    <div className={cn(
+      "grid grid-cols-2 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-200 gap-px",
+      "max-sm:[&>*:last-child:nth-child(odd)]:col-span-2",
+      cols, className)}>
       {children}
     </div>
   );
@@ -38,7 +42,7 @@ export function Stat({ label, value, hint, tone = "default", href, children }: {
       {children}
     </>
   );
-  const cls = "block min-w-0 bg-white px-4 py-3";
+  const cls = "block min-w-0 bg-white px-3 py-3 sm:px-4";
   if (href) {
     return href.startsWith("#")
       ? <a href={href} className={cn(cls, "transition-colors duration-100 hover:bg-zinc-50")}>{body}</a>

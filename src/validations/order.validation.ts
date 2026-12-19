@@ -58,8 +58,8 @@ export const stageChangeSchema = z.discriminatedUnion("to", [
     deliveredQuantity: z.number().int().positive().max(1000).optional(),
     cashCollected: money.optional(),
   }),
-  z.object({ to: z.literal(OrderStatus.REFUSED), returnFee: money }),
-  z.object({ to: z.literal(OrderStatus.RETURNED), returnFee: money.optional() }),
+  z.object({ to: z.literal(OrderStatus.REFUSED), returnFee: money, reason: note }),
+  z.object({ to: z.literal(OrderStatus.RETURNED), returnFee: money.optional(), reason: note }),
 ]);
 
 const nullableText = (max: number) =>

@@ -147,6 +147,8 @@ export interface ProductOrderBreakdown {
   productId: string | null;
   title: string;
   orders: number;
+  /** Units the customers kept. */
+  units: number;
   failed: number;
   price: number;
   productCost: number;
@@ -167,7 +169,7 @@ export interface ProductOrderBreakdown {
  */
 export function perProductBreakdown(
   products: readonly {
-    productId: string | null; title: string; delivered: number; failed: number;
+    productId: string | null; title: string; delivered: number; failed: number; units?: number;
     revenue: number; productCost: number; deliveryCosts: number; failedCosts: number; adSpend?: number;
   }[],
   adsKnown: boolean,
@@ -180,7 +182,7 @@ export function perProductBreakdown(
       const ads = adsKnown ? (p.adSpend ?? 0) / n : null;
       const net = price - p.productCost / n - p.deliveryCosts / n - p.failedCosts / n - (ads ?? 0);
       return {
-        productId: p.productId, title: p.title, orders: n, failed: p.failed,
+        productId: p.productId, title: p.title, orders: n, units: p.units ?? n, failed: p.failed,
         price, productCost: p.productCost / n, delivery: p.deliveryCosts / n, refusals: p.failedCosts / n,
         ads, net, margin: price > 0 ? (net / price) * 100 : null,
       };

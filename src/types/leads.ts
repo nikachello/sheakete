@@ -20,6 +20,8 @@ export interface Lead {
   followUpAt?: Date | null;
   /** Where one undo goes back to (a cancelled lead can be reopened). */
   previousStatus?: OrderStatus | null;
+  /** The number is on the blacklist. */
+  blocked?: boolean;
 }
 
 export type { CreateLeadInput } from "@/validations/lead.validation";

@@ -50,8 +50,8 @@ export type StageChange =
   | { to: "CONFIRMED"; details?: OrderDetailsInput }
   | { to: "SHIPPED"; courierId?: string }
   | { to: "DELIVERED"; deliveredQuantity?: number; cashCollected?: number }
-  | { to: "REFUSED"; returnFee: number }
-  | { to: "RETURNED"; returnFee?: number };
+  | { to: "REFUSED"; returnFee: number; reason?: string }
+  | { to: "RETURNED"; returnFee?: number; reason?: string };
 
 const label = (s: OrderStatus) => STAGE_LABELS[s];
 const ORDER_TYPE_STAGES: readonly OrderStatus[] = ["CONFIRMED", "SHIPPED", "DELIVERED", "REFUSED", "RETURNED"];
@@ -188,12 +188,19 @@ function describeChange(before: Order, after: Order, change: StageChange): { sum
       return { summary: parts.join(" · "), data: { amount: after.cashCollected ?? 0 } };
     }
     case "REFUSED":
-      return { summary: `კურიერის საფასური ${formatMoney(after.returnFee)}`, data: { amount: after.returnFee } };
+      return {
+        summary: [change.reason && `მიზეზი: ${change.reason}`, `კურიერის საფასური ${formatMoney(after.returnFee)}`].filter(Boolean).join(" · "),
+        data: { amount: after.returnFee, ...(change.reason ? { reason: change.reason } : {}) },
+      };
     case "RETURNED": {
       const refund = after.cashCollected ?? after.expectedPrice;
       return {
-        summary: `დაუბრუნდა მომხმარებელს ${formatMoney(refund)} · კურიერის საფასური ${formatMoney(after.returnFee)}`,
-        data: { amount: refund },
+        summary: [
+          change.reason && `მიზეზი: ${change.reason}`,
+          `დაუბრუნდა მომხმარებელს ${formatMoney(refund)}`,
+          `კურიერის საფასური ${formatMoney(after.returnFee)}`,
+        ].filter(Boolean).join(" · "),
+        data: { amount: refund, ...(change.reason ? { reason: change.reason } : {}) },
       };
     }
   }

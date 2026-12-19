@@ -12,7 +12,11 @@ import {
 } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
 import { Lead } from "@/types/leads";
-import { leadColumns } from "./columns";
+import { leadColumns, LeadActions, StatusBadge } from "./columns";
+import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
+import { formatPhone } from "@/lib/phone";
+import { formatMoney } from "@/lib/money";
 import {
   Table,
   TableBody,
@@ -93,7 +97,30 @@ export function LeadsTable({ leads }: Props) {
         </div>
       </div>
 
-      <TableBox className="max-h-[calc(100dvh-9rem)] border-t border-zinc-200">
+      {/* Phone: one card per lead; the call buttons sit under the number. */}
+      <ul className="divide-y divide-zinc-100 border-t border-zinc-200 sm:hidden">
+        {table.getRowModel().rows.length === 0 && (
+          <li className="px-3 py-6 text-center text-zinc-500">{globalFilter ? "შედეგები არ მოიძებნა." : "აქტიური ლიდები არ გყავთ."}</li>
+        )}
+        {table.getRowModel().rows.map(({ original: l }) => (
+          <li key={l.id} className="space-y-1.5 px-3 py-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <Link href={`/admin/orders/${l.id}`} className="truncate font-bold">{l.customerName}</Link>
+                {l.blocked && <Badge tone="critical">შავი სია</Badge>}
+              </span>
+              <StatusBadge lead={l} />
+            </div>
+            <div className="text-zinc-600">
+              <a href={`tel:${l.customerPhone}`} className="tabular-nums text-zinc-900 underline underline-offset-2">{formatPhone(l.customerPhone)}</a>
+              {" · "}{l.productTitle ?? "—"} · <span className="tabular-nums">{formatMoney(l.expectedPrice)}</span>
+            </div>
+            <LeadActions lead={l} />
+          </li>
+        ))}
+      </ul>
+
+      <TableBox className="hidden max-h-[calc(100dvh-9rem)] border-t border-zinc-200 sm:block">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
