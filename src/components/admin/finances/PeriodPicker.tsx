@@ -1,0 +1,63 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { monthKey as key, monthName } from "@/lib/months";
+import { PRESET_LABELS, RANGE_PRESETS, type RangePreset } from "@/lib/periods";
+import { NativeSelect } from "@/components/admin/ui/field";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+
+const CUSTOM = "custom";
+
+/** Month, a quick range ("last 7 days") or any two dates. Writes ?month=, ?range= or ?from=&to=. */
+export function PeriodPicker({ months, selected, range, today, path = "/admin/finances" }: {
+  months: { year: number; month: number }[];
+  selected: { year: number; month: number };
+  /** The range being shown; null when a month is shown. */
+  range: { preset: RangePreset | null; from: string; to: string } | null;
+  /** Today in the shop's time zone, "YYYY-MM-DD": the last day that can be picked. */
+  today: string;
+  path?: string;
+}) {
+  const router = useRouter();
+  const shown = range ? range.preset ?? CUSTOM : key(selected);
+  const [choice, setChoice] = useState(shown);
+  const [from, setFrom] = useState(range?.from ?? `${key(selected)}-01`);
+  const [to, setTo] = useState(range?.to ?? today);
+  const valid = from !== "" && to !== "" && from <= to;
+
+  const pick = (value: string) => {
+    setChoice(value);
+    if (value === CUSTOM) return; // wait for the two dates
+    const preset = RANGE_PRESETS.some((p) => p === value);
+    router.push(`${path}?${preset ? "range" : "month"}=${value}`);
+  };
+
+  return (
+    <form
+      className="flex flex-wrap items-center justify-end gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid) router.push(`${path}?from=${from}&to=${to}`);
+      }}
+    >
+      {choice === CUSTOM && (
+        <>
+          <Input type="date" className="w-auto" aria-label="დასაწყისი" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} />
+          <Input type="date" className="w-auto" aria-label="დასასრული" value={to} min={from} max={today} onChange={(e) => setTo(e.target.value)} />
+          <Button type="submit" variant="outline" disabled={!valid}>ჩვენება</Button>
+        </>
+      )}
+      <NativeSelect className="w-auto min-w-[160px]" aria-label="პერიოდი" value={choice} onChange={(e) => pick(e.target.value)}>
+        <optgroup label="პერიოდი">
+          {RANGE_PRESETS.map((p) => <option key={p} value={p}>{PRESET_LABELS[p]}</option>)}
+          <option value={CUSTOM}>თარიღების არჩევა</option>
+        </optgroup>
+        <optgroup label="თვე">
+          {months.map((m) => <option key={key(m)} value={key(m)}>{monthName(m.year, m.month)}</option>)}
+        </optgroup>
+      </NativeSelect>
+    </form>
+  );
+}

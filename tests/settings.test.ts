@@ -155,3 +155,29 @@ test("per-order economics, delivery rate and break-even ROAS", async () => {
     { delivered: 3, failed: 1, profit: 216 },
   );
 });
+
+test("a date range takes its days' share of monthly expenses and the ad spend of those days", async () => {
+  const orderRepo = { findDeliveredInPeriod: async () => [], findFailedInPeriod: async () => [] } as unknown as OrderRepository;
+  const expenseRepo = {
+    findInPeriod: async () => [
+      { type: "RENT", amount: 310, month: 12, year: 2026, isVirtual: false, reference: null },
+      { type: "MARKETING", amount: 62, month: 12, year: 2026, isVirtual: false, reference: null }, // a blogger, typed by hand
+      { type: "MARKETING", amount: 500, month: 12, year: 2026, isVirtual: false, reference: "meta-ads:2026-12" }, // booked by the sync
+    ],
+  } as unknown as ExpenseRepository;
+  const calc = new FinancialCalculatorService(orderRepo, expenseRepo, async () => 0, async () => "Asia/Tbilisi");
+  // 1–10 December in Tbilisi: 10 of 31 days.
+  const start = new Date("2026-11-30T20:00:00Z");
+  const end = new Date(new Date("2026-12-10T20:00:00Z").getTime() - 1);
+
+  const range = await calc.calculatePeriodFinancials(start, end, { prorate: true, adSpend: 150 });
+  assert.ok(Math.abs(range.operatingExpenses - 100) < 1e-6, "10/31 of the rent");
+  assert.ok(Math.abs(range.marketingExpenses - (150 + 20)) < 1e-6, "those days' Meta spend + the blogger's share, not the monthly Meta total");
+
+  const noSync = await calc.calculatePeriodFinancials(start, end, { prorate: true });
+  assert.ok(Math.abs(noSync.marketingExpenses - (562 * 10) / 31) < 1e-6, "without daily data the monthly ad expense is shared by days too");
+
+  const month = await calc.calculatePeriodFinancials(start, end);
+  assert.equal(month.operatingExpenses, 310, "the month view is unchanged");
+  assert.equal(month.marketingExpenses, 562);
+});

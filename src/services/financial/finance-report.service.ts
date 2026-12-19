@@ -16,6 +16,7 @@ import { getUnitEconomics, type UnitEconomics } from "./unit-economics.service";
 export type { YearMonth } from "@/lib/months";
 import { acquisitionCosts, cashPlan, type CashPlan } from "@/lib/cash-plan";
 import { comparisonWindow, monthIndex, projectMonthEnd, sinceFirstMonth, type YearMonth } from "@/lib/months";
+import { rangeWindow, type Period, type RangePreset } from "@/lib/periods";
 export { parseYearMonth } from "@/lib/months";
 
 
@@ -149,6 +150,8 @@ export interface HistoryRow extends YearMonth {
 
 export interface FinanceReport {
   selected: YearMonth & { start: Date; end: Date; partial: boolean };
+  /** Set when the report covers a date range instead of a calendar month. */
+  range: { preset: RangePreset | null; from: string; to: string } | null;
   comparison: YearMonth & { start: Date; end: Date; partial: boolean };
   current: PeriodFinancials;
   previous: PeriodFinancials;
@@ -181,25 +184,41 @@ export interface FinanceReport {
 const HISTORY_MONTHS = 12;
 const inclusive = (end: Date) => new Date(end.getTime() - 1);
 
-export async function getFinanceReport(requested: YearMonth | null, now = new Date()): Promise<FinanceReport> {
+export async function getFinanceReport(requested: YearMonth | Period | null, now = new Date()): Promise<FinanceReport> {
   const { timeZone, turnoverTaxRate } = await getSettings();
+  const period: Period = requested && "kind" in requested ? requested : { kind: "month", month: requested };
   const thisMonth = yearMonthInZone(now, timeZone);
-  // Never a future month.
-  const chosen = requested && monthIndex(requested) <= monthIndex(thisMonth) ? requested : thisMonth;
+  const isRange = period.kind === "range";
+  // The month the page is "in": the chosen one (never a future month), or the month a range ends in.
+  const asked = period.kind === "month" ? period.month : yearMonthInZone(inclusive(period.end), timeZone);
+  const chosen = asked && monthIndex(asked) <= monthIndex(thisMonth) ? asked : thisMonth;
   const offset = monthIndex(chosen) - monthIndex(thisMonth);
 
-  const sel = monthRangeInZone(now, timeZone, offset);
+  const month = monthRangeInZone(now, timeZone, offset);
   const prev = monthRangeInZone(now, timeZone, offset - 1);
-  const win = comparisonWindow(sel, prev, now);
+  const sel = period.kind === "range" ? { ...month, start: period.start, end: period.end } : month;
+  const win = period.kind === "range" ? rangeWindow(period, now) : comparisonWindow(sel, prev, now);
 
   const firstOrder = await prisma.order.findFirst({ orderBy: { createdAt: "asc" }, select: { createdAt: true } });
   const firstMonth = firstOrder ? yearMonthInZone(firstOrder.createdAt, timeZone) : null;
 
-  const historyRanges = Array.from({ length: HISTORY_MONTHS }, (_, i) => monthRangeInZone(now, timeZone, offset - i));
+  // The history table always ends at the current month when a range is shown.
+  const historyOffset = isRange ? 0 : offset;
+  const historyRanges = Array.from({ length: HISTORY_MONTHS }, (_, i) => monthRangeInZone(now, timeZone, historyOffset - i));
+
+  // A range takes its days' share of monthly expenses and the ad spend of exactly those days.
+  const anySynced = await prisma.adSpendDay.count({ take: 1 });
+  const adsOf = (start: Date, end: Date) => adSpendForDays(dayInZone(start, timeZone), dayInZone(inclusive(end), timeZone));
+  const [periodAds, compareAds] = await Promise.all([
+    adsOf(win.start, win.end),
+    isRange && anySynced > 0 ? adsOf(win.compareStart, win.compareEnd) : Promise.resolve(null),
+  ]);
+  const rangeOptions = (ads: { total: number } | null) =>
+    isRange ? { prorate: true, adSpend: anySynced > 0 && ads ? ads.total : null } : {};
 
   const [current, previous, position, history] = await Promise.all([
-    financialCalculator.calculatePeriodFinancials(win.start, inclusive(win.end)),
-    financialCalculator.calculatePeriodFinancials(win.compareStart, inclusive(win.compareEnd)),
+    financialCalculator.calculatePeriodFinancials(win.start, inclusive(win.end), rangeOptions(periodAds)),
+    financialCalculator.calculatePeriodFinancials(win.compareStart, inclusive(win.compareEnd), rangeOptions(compareAds)),
     netPosition(turnoverTaxRate),
     Promise.all(historyRanges.map(async (r): Promise<HistoryRow> => {
       const partial = now < r.end;
@@ -216,9 +235,11 @@ export async function getFinanceReport(requested: YearMonth | null, now = new Da
     const r = monthRangeInZone(now, timeZone, -i);
     return { year: r.year, month: r.month };
   }), firstMonth);
-  const comparable = !firstMonth || monthIndex(prev) >= monthIndex(firstMonth);
+  const comparable = isRange
+    ? !firstOrder || win.compareEnd > firstOrder.createdAt
+    : !firstMonth || monthIndex(prev) >= monthIndex(firstMonth);
   const scale = (v: number) => projectMonthEnd(v, sel, now);
-  const projection = win.partial && scale(1) != null
+  const projection = !isRange && win.partial && scale(1) != null
     ? {
         revenue: scale(current.totalRevenue)!,
         grossProfit: scale(current.grossProfit)!,
@@ -229,10 +250,8 @@ export async function getFinanceReport(requested: YearMonth | null, now = new Da
 
   const paidIn = (where: Prisma.PurchasePaymentWhereInput) =>
     prisma.purchasePayment.groupBy({ by: ["payer"], where, _sum: { amount: true } });
-  const [expected, periodAds, anySynced, periodPaid, allPaid] = await Promise.all([
+  const [expected, periodPaid, allPaid] = await Promise.all([
     expectedIncome(position.couriers),
-    adSpendForDays(dayInZone(win.start, timeZone), dayInZone(inclusive(win.end), timeZone)),
-    prisma.adSpendDay.count({ take: 1 }),
     paidIn({ paidAt: { gte: win.start, lt: win.end } }),
     paidIn({}),
   ]);
@@ -291,6 +310,9 @@ export async function getFinanceReport(requested: YearMonth | null, now = new Da
 
   return {
     selected: { year: sel.year, month: sel.month, start: sel.start, end: win.end, partial: win.partial },
+    range: period.kind === "range"
+      ? { preset: period.preset, from: dayInZone(period.start, timeZone), to: dayInZone(inclusive(period.end), timeZone) }
+      : null,
     comparison: { year: prev.year, month: prev.month, start: win.compareStart, end: win.compareEnd, partial: win.partial },
     current, previous, position, expected, history: sinceFirstMonth(history, firstMonth), months, timeZone,
     firstMonth, comparable, projection, acquisition, cash, unit,

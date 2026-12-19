@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/admin-auth";
-import { getFinanceReport, parseYearMonth } from "@/services/financial/finance-report.service";
-import { MonthPicker } from "@/components/admin/finances/MonthPicker";
+import { getFinanceReport } from "@/services/financial/finance-report.service";
+import { getSettings } from "@/services/settings/settings.service";
+import { PeriodPicker } from "@/components/admin/finances/PeriodPicker";
+import { PRESET_LABELS, resolvePeriod } from "@/lib/periods";
+import { dayInZone } from "@/lib/ad-spend";
 import { monthKey, monthName } from "@/lib/months";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MonthlyTrend } from "@/components/admin/finances/MonthlyTrend";
@@ -71,44 +74,60 @@ function Figure({ label, value, hint, muted }: { label: string; value: string; h
   );
 }
 
-export default async function FinancesPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+export default async function FinancesPage({ searchParams }: {
+  searchParams: Promise<{ month?: string; range?: string; from?: string; to?: string }>;
+}) {
   await requireAdmin();
-  const { month } = await searchParams;
-  const r = await getFinanceReport(parseYearMonth(month));
-  const { current: c, position: pos, expected: exp, selected, comparison, comparable, projection, acquisition: acq, cash } = r;
+  const now = new Date();
+  const { timeZone } = await getSettings();
+  const r = await getFinanceReport(resolvePeriod(await searchParams, now, timeZone), now);
+  const { current: c, position: pos, expected: exp, selected, comparison, comparable, projection, acquisition: acq, cash, range } = r;
   // Before the first order there is nothing to compare with: show "—", not zeros.
   const p = comparable ? r.previous : blankPeriod(r.previous);
   const partial = selected.partial;
   const day = (d: Date) => d.toLocaleDateString("ka-GE", { timeZone: r.timeZone, day: "numeric", month: "short" });
+  const span = (from: Date, to: Date) => {
+    const last = new Date(to.getTime() - 1);
+    return day(from) === day(last) ? day(from) : `${day(from)} – ${day(last)}`;
+  };
   // In a running month expenses are booked per month, so only order results compare fairly.
-  const cmp = (n: number) => (partial || !comparable ? null : n);
+  // A date range takes its days' share of the expenses on both sides, so everything compares.
+  const expensesCompare = comparable && (range != null || !partial);
+  const cmp = (n: number) => (expensesCompare ? n : null);
   const prevOf = (n: number) => (comparable ? n : null);
-  const periodLabel = partial ? "თვე დღემდე" : monthName(selected.year, selected.month);
+  const rangeLabel = range?.preset ? PRESET_LABELS[range.preset] : span(selected.start, selected.end);
+  const periodLabel = range ? rangeLabel : partial ? "თვე დღემდე" : monthName(selected.year, selected.month);
+  const nothingToCompare = range ? "შესადარებელი პერიოდი არ არის" : "შესადარებელი თვე არ არის";
 
   return (
     <Page
       title="ფინანსები"
-      subtitle={partial
+      subtitle={range
+        ? <>{range.preset && <>{rangeLabel}: </>}{span(selected.start, selected.end)}{comparable && <>, შედარება: {span(comparison.start, comparison.end)}</>}</>
+        : partial
         ? <>{day(selected.start)} – {day(new Date(selected.end.getTime() - 1))} (მიმდინარე){comparable && <>, შედარება: {day(comparison.start)} – {day(new Date(comparison.end.getTime() - 1))}</>}</>
         : <>{monthName(selected.year, selected.month)}{comparable && <>, შედარება: {monthName(comparison.year, comparison.month)}</>}</>}
       actions={<>
-        <Button variant="outline" asChild>
+        {!range && <Button variant="outline" asChild>
           <a
             href={`/admin/finances/export?month=${monthKey(selected)}`}
             title="თვის ყველა ფულადი მოძრაობა ბუღალტრისთვის: ბანკი, დამფუძნებლის გადახდები, გაყიდვები"
           >
             ექსპორტი (CSV)
           </a>
-        </Button>
-        <MonthPicker months={r.months} selected={selected} />
+        </Button>}
+        <PeriodPicker
+          key={range ? range.preset ?? `${range.from}:${range.to}` : monthKey(selected)}
+          months={r.months} selected={selected} range={range} today={dayInZone(now, timeZone)}
+        />
       </>}
     >
       {/* Headline */}
       <StatGrid>
-        <Stat label="შემოსავალი (მიტანილი)" value={money(c.totalRevenue)} hint={comparable ? <Delta cur={c.totalRevenue} prev={p.totalRevenue} /> : "შესადარებელი თვე არ არის"} />
-        <Stat label="მოგება რეკლამამდე და ხარჯებამდე" value={money(c.grossProfit)} hint={comparable ? <Delta cur={c.grossProfit} prev={p.grossProfit} /> : "შესადარებელი თვე არ არის"} />
+        <Stat label="შემოსავალი (მიტანილი)" value={money(c.totalRevenue)} hint={comparable ? <Delta cur={c.totalRevenue} prev={p.totalRevenue} /> : nothingToCompare} />
+        <Stat label="მოგება რეკლამამდე და ხარჯებამდე" value={money(c.grossProfit)} hint={comparable ? <Delta cur={c.grossProfit} prev={p.grossProfit} /> : nothingToCompare} />
         <Stat label="წმინდა მოგება" value={money(c.netProfit)} tone={c.netProfit < 0 ? "critical" : "default"}
-          hint={partial ? "თვე ჯერ არ დასრულებულა" : <Delta cur={c.netProfit} prev={p.netProfit} />} />
+          hint={expensesCompare ? <Delta cur={c.netProfit} prev={p.netProfit} /> : partial && !range ? "თვე ჯერ არ დასრულებულა" : nothingToCompare} />
         <Stat label="მიტანილი შეკვეთები" value={String(c.orderCount)}
           hint={<>{comparable && <><Delta cur={c.orderCount} prev={p.orderCount} /> · </>}საშუალო {money(c.averageOrderValue)}</>} />
       </StatGrid>
@@ -129,9 +148,9 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
             {p.deliveryRate != null && c.deliveryRate != null && <> · იყო {p.deliveryRate.toFixed(1)}%</>}
           </>} />
         <Stat label="რეკლამა 1 მიტანილ შეკვეთაზე" value={c.adCostPerDelivered == null ? "—" : money(c.adCostPerDelivered)}
-          hint={partial
+          hint={partial && !range
             ? "მარკეტინგი თვის მიხედვით"
-            : c.adCostPerDelivered != null && p.adCostPerDelivered != null
+            : comparable && c.adCostPerDelivered != null && p.adCostPerDelivered != null
               ? <Delta cur={c.adCostPerDelivered} prev={p.adCostPerDelivered} inverse />
               : undefined} />
         <Stat label="წმინდა მოგება 1 მიტანილზე" value={c.netProfitPerDelivered == null ? "—" : money(c.netProfitPerDelivered)}
@@ -194,7 +213,9 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
             </table>
             <p className="mt-3 text-caption text-zinc-500">
               მარჟა: {pct(c.totalRevenue > 0 ? c.grossMargin : null)} რეკლამამდე, {pct(c.totalRevenue > 0 ? c.netMargin : null)} წმინდა.
-              {partial && " ხარჯები თვეზეა აღრიცხული, ამიტომ მიმდინარე თვეში მათი შედარება არ ჩანს."}
+              {range
+                ? ` ხარჯები თვეზეა აღრიცხული: აქ შედის არჩეული დღეების წილი (მაგ. 30-დღიანი თვის 10 დღე = ხარჯის მესამედი)${r.ads.synced ? ", რეკლამა კი Meta-ს ზუსტად ამ დღეების ხარჯია" : ""}.`
+                : partial && " ხარჯები თვეზეა აღრიცხული, ამიტომ მიმდინარე თვეში მათი შედარება არ ჩანს."}
             </p>
           </CardContent>
         </Card>
@@ -279,7 +300,7 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-2">
             <Figure
-              label={partial ? "ამ თვეში დღემდე" : monthName(selected.year, selected.month)}
+              label={range ? rangeLabel : partial ? "ამ თვეში დღემდე" : monthName(selected.year, selected.month)}
               value={money(r.stockSpend.period)}
               hint={r.stockSpend.periodByFounder > 0 ? `მათ შორის პირადად: ${money(r.stockSpend.periodByFounder)}` : undefined}
             />
