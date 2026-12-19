@@ -7,6 +7,7 @@ import { OrderHistoryButton } from "../OrderHistoryDialog";
 import { OrderEditButton } from "../OrderEditDialog";
 import { Order, OrderStatus, PaymentStatus } from "@prisma-client";
 import { formatMoney } from "@/lib/money";
+import { orderCode } from "@/lib/order-code";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-labels";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { formatDate, formatDateTime } from "@/lib/format-date";
@@ -61,7 +62,12 @@ const PaymentStatusBadge = ({ status, orderStatus }: { status: PaymentStatus; or
 export const orderColumnsEnhanced = [
   columnHelper.accessor("customerName", {
     header: "მომხმარებელი",
-    cell: (info) => <span className="font-bold">{info.getValue()}</span>,
+    cell: (info) => (
+      <>
+        <span className="font-bold">{info.getValue()}</span>
+        <span className="ml-1.5 font-mono text-caption text-zinc-500" title="შეკვეთის ნომერი">{orderCode(info.row.original.id)}</span>
+      </>
+    ),
     meta: { sticky: true } satisfies ColumnMeta,
     enableHiding: false,
   }),
@@ -223,6 +229,9 @@ export const orderColumnsEnhanced = [
     enableHiding: false,
   }),
 ] as ColumnDef<EnrichedOrder, unknown>[];
+
+/** Hidden as well on screens narrower than 1500px, so status and the buttons fit without scrolling sideways. */
+export const NARROW_HIDDEN_COLUMNS: Record<string, boolean> = { quantity: false, paymentStatus: false, profit: false };
 
 /** Columns hidden until switched on in the column picker. */
 export const DEFAULT_HIDDEN_COLUMNS: Record<string, boolean> = {
