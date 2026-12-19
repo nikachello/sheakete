@@ -11,39 +11,33 @@ interface ExpenseChartProps {
   }>;
 }
 
+/** One thin stacked bar per month: marketing dark, operating light. */
 export function ExpenseChart({ data: all }: ExpenseChartProps) {
   // Skip the empty months before the first expense.
   const first = all.findIndex((d) => d.total > 0);
   const data = first === -1 ? [] : all.slice(first);
   const maxValue = Math.max(1, ...data.map((d) => d.total));
 
-  if (!data.length) return <p className="text-sm text-gray-500">ხარჯი ჯერ არ არის.</p>;
+  if (!data.length) return <p className="text-body text-zinc-500">ხარჯი ჯერ არ არის.</p>;
 
   return (
-    <div className="space-y-4">
-      {data.map((item, index) => (
-        <div key={index}>
-          <div className="flex justify-between text-sm mb-1">
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-4 text-caption text-zinc-500">
+        <span><span className="mr-1 inline-block size-2 rounded-sm bg-zinc-900" />მარკეტინგი</span>
+        <span><span className="mr-1 inline-block size-2 rounded-sm bg-zinc-300" />საოპერაციო</span>
+      </div>
+      {data.map((item) => (
+        <div key={item.month}>
+          <div className="mb-1 flex justify-between">
             <span>{item.month}</span>
-            <span className="font-bold">{formatMoney(item.total)}</span>
+            <span className="font-bold tabular-nums">{formatMoney(item.total)}</span>
           </div>
-          <div className="w-full bg-gray-200 rounded-full h-6 overflow-hidden">
-            <div className="h-full flex">
-              <div
-                className="bg-blue-600 h-full"
-                style={{ width: `${(item.marketing / maxValue) * 100}%` }}
-                title={`მარკეტინგი: ${formatMoney(item.marketing)}`}
-              />
-              <div
-                className="bg-green-600 h-full"
-                style={{ width: `${(item.operating / maxValue) * 100}%` }}
-                title={`ოპერაციები: ${formatMoney(item.operating)}`}
-              />
-            </div>
-          </div>
-          <div className="flex justify-between text-xs text-gray-600 mt-1">
-            <span>მარკეტინგი: {formatMoney(item.marketing)}</span>
-            <span>ოპერაციები: {formatMoney(item.operating)}</span>
+          <div
+            className="flex h-2 w-full overflow-hidden rounded-full bg-zinc-100"
+            title={`მარკეტინგი: ${formatMoney(item.marketing)}, საოპერაციო: ${formatMoney(item.operating)}`}
+          >
+            <div className="h-full bg-zinc-900" style={{ width: `${(item.marketing / maxValue) * 100}%` }} />
+            <div className="h-full bg-zinc-300" style={{ width: `${(item.operating / maxValue) * 100}%` }} />
           </div>
         </div>
       ))}

@@ -2,84 +2,83 @@
 
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import type { Expense } from "@prisma-client";
 import { deleteExpense } from "@/actions/admin/expenses-actions";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBox, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useConfirm } from "@/components/admin/ui/confirm";
 import { formatMoney } from "@/lib/money";
-import { monthName } from "@/lib/months";
 import { expenseTypeLabel } from "@/lib/expense-labels";
+import { cn } from "@/lib/utils";
 
 function ExpenseRow({ expense }: { expense: Expense }) {
-  const [confirming, setConfirming] = useState(false);
+  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const automatic = expense.reference?.startsWith("meta-ads:") ?? false;
 
   const remove = async () => {
+    const ok = await confirm({
+      title: "ხარჯის წაშლა",
+      description: `${expense.description}, ${formatMoney(expense.amount)}`,
+      confirmLabel: "წაშლა",
+      destructive: true,
+    });
+    if (!ok) return;
     setBusy(true);
-    setError(null);
     const res = await deleteExpense(expense.id);
     setBusy(false);
     // On success the page revalidates and the row disappears.
-    if (!res.success) {
-      setError(res.error ?? "წაშლა ვერ მოხერხდა");
-      setConfirming(false);
-    }
+    if (!res.success) toast.error(res.error ?? "წაშლა ვერ მოხერხდა");
   };
 
   return (
-    <div
-      className={`flex justify-between items-center gap-3 p-2 border rounded ${
-        expense.isVirtual ? "text-gray-400 italic bg-gray-50" : "text-black bg-white"
-      }`}
-    >
-      <div className="flex flex-col min-w-0">
-        <span className="font-medium">{expense.description}</span>
-        <span className="text-xs text-gray-500">
-          {monthName(expense.year, expense.month)} · {expenseTypeLabel(expense.type)}
-          {" · "}
-          {automatic ? "ავტომატური · Meta" : expense.reference || "—"}
-          {" · "}
-          {expense.paidFromBank ? "კომპანიის ბანკიდან" : "დამფუძნებელმა გადაიხადა"}
-        </span>
-        {error && <span className="text-xs text-red-600 not-italic">{error}</span>}
-      </div>
-
-      <div className="flex items-center gap-2 shrink-0">
-        {expense.isVirtual && (
-          <span className="text-xs px-1 py-0.5 bg-gray-200 rounded">შედის პროდუქტის ფასში</span>
+    <TableRow className={cn(expense.isVirtual && "[&>td]:text-zinc-500")}>
+      <TableCell stickyLeft className="max-w-[320px] truncate">{expense.description}</TableCell>
+      <TableCell>{expenseTypeLabel(expense.type)}</TableCell>
+      <TableCell className="text-zinc-600">
+        {automatic ? "ავტომატური, Meta" : expense.reference || "—"}
+      </TableCell>
+      <TableCell className="text-zinc-600">
+        {expense.paidFromBank ? "კომპანიის ბანკიდან" : "დამფუძნებელმა"}
+      </TableCell>
+      <TableCell>
+        {expense.isVirtual && <Badge tone="neutral">შედის პროდუქტის ფასში</Badge>}
+      </TableCell>
+      <TableCell numeric className="font-bold">{formatMoney(expense.amount)}</TableCell>
+      <TableCell className="w-10 px-1">
+        {!automatic && (
+          <Button size="icon-sm" variant="destructive-ghost" onClick={remove} loading={busy} title="წაშლა" aria-label="წაშლა">
+            {!busy && <Trash2 className="size-4" />}
+          </Button>
         )}
-        <span className="font-bold">{formatMoney(expense.amount)}</span>
-        {!automatic &&
-          (confirming ? (
-            <>
-              <Button size="sm" variant="destructive" onClick={remove} disabled={busy}>
-                {busy ? "..." : "წაშლა"}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setConfirming(false)} disabled={busy}>
-                გაუქმება
-              </Button>
-            </>
-          ) : (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="text-zinc-400 hover:text-red-600"
-              onClick={() => setConfirming(true)}
-              title="წაშლა"
-            >
-              <Trash2 className="size-4" />
-            </Button>
-          ))}
-      </div>
-    </div>
+      </TableCell>
+    </TableRow>
   );
 }
 
 export function ExpenseList({ expenses }: { expenses: Expense[] }) {
   return (
-    <div className="space-y-2">
-      {expenses.map((expense) => <ExpenseRow key={expense.id} expense={expense} />)}
-    </div>
+    <TableBox className="max-h-[calc(100dvh-8rem)] border-t border-zinc-200">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead stickyLeft>აღწერა</TableHead>
+            <TableHead>ტიპი</TableHead>
+            <TableHead>წყარო</TableHead>
+            <TableHead>ვინ გადაიხადა</TableHead>
+            <TableHead />
+            <TableHead numeric>თანხა</TableHead>
+            <TableHead />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {expenses.length === 0
+            ? <TableEmpty colSpan={7}>ამ თვეში ხარჯი ჯერ არ არის.</TableEmpty>
+            : expenses.map((expense) => <ExpenseRow key={expense.id} expense={expense} />)}
+        </TableBody>
+      </Table>
+    </TableBox>
   );
 }

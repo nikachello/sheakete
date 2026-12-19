@@ -13,7 +13,7 @@ const PAD = { top: 12, right: 8, bottom: 28, left: 8 };
  */
 export function MonthlyTrend({ rows }: { rows: Row[] }) {
   if (rows.length < 2) {
-    return <p className="text-sm text-zinc-500">გრაფიკი მეორე თვიდან გამოჩნდება.</p>;
+    return <p className="text-body text-zinc-500">გრაფიკი მეორე თვიდან გამოჩნდება.</p>;
   }
 
   const max = Math.max(1, ...rows.map((r) => r.revenue), ...rows.map((r) => r.netProfit));
@@ -40,21 +40,21 @@ export function MonthlyTrend({ rows }: { rows: Row[] }) {
                 y={r.netProfit >= 0 ? y(r.netProfit) : y(0)}
                 width={bar}
                 height={Math.abs(y(r.netProfit) - y(0))}
-                fill={r.netProfit >= 0 ? "#18181b" : "#dc2626"}
+                fill={r.netProfit >= 0 ? "#18181b" : "#b91c1c"}
                 opacity={r.partial ? 0.6 : 1}
               >
                 <title>{`${label} — წმინდა მოგება ${formatMoney(r.netProfit)}`}</title>
               </rect>
-              <text x={cx} y={H - 10} textAnchor="middle" fontSize="11" fill="#71717a">
+              <text x={cx} y={H - 10} textAnchor="middle" fontSize="12" fill="#71717a">
                 {monthName(r.year, r.month).slice(0, 3)}
               </text>
             </g>
           );
         })}
       </svg>
-      <figcaption className="flex gap-4 text-xs text-zinc-500">
-        <span><span className="inline-block size-2.5 bg-zinc-300 mr-1" />შემოსავალი</span>
-        <span><span className="inline-block size-2.5 bg-zinc-900 mr-1" />წმინდა მოგება</span>
+      <figcaption className="flex flex-wrap gap-4 text-caption text-zinc-500">
+        <span><span className="mr-1 inline-block size-2 rounded-sm bg-zinc-300" />შემოსავალი</span>
+        <span><span className="mr-1 inline-block size-2 rounded-sm bg-zinc-900" />წმინდა მოგება</span>
         <span>მკრთალი = მიმდინარე თვე</span>
       </figcaption>
     </figure>

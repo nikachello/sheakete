@@ -6,6 +6,13 @@ import { monthKey, monthName } from "@/lib/months";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MonthlyTrend } from "@/components/admin/finances/MonthlyTrend";
 import { formatMoney } from "@/lib/money";
+import { Page } from "@/components/admin/ui/page";
+import { Stat, StatGrid, Change } from "@/components/admin/ui/stat";
+import { Banner } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Table, TableBox, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -19,26 +26,7 @@ function blankPeriod<T extends object>(period: T): T {
 }
 
 function Delta({ cur, prev, inverse = false }: { cur: number; prev: number; inverse?: boolean }) {
-  const c = change(cur, prev);
-  if (c == null || !Number.isFinite(c)) return <span className="text-xs text-zinc-400">—</span>;
-  const good = inverse ? c < 0 : c > 0;
-  return (
-    <span className={`text-xs ${Math.abs(c) < 0.05 ? "text-zinc-500" : good ? "text-green-600" : "text-red-600"}`}>
-      {c > 0 ? "▲" : c < 0 ? "▼" : ""} {Math.abs(c).toFixed(1)}%
-    </span>
-  );
-}
-
-function Kpi({ title, value, hint, children }: { title: string; value: string; hint?: React.ReactNode; children?: React.ReactNode }) {
-  return (
-    <Card>
-      <CardContent className="pt-5">
-        <div className="text-sm text-zinc-500">{title}</div>
-        <div className="text-2xl font-bold mt-1">{value}</div>
-        <div className="mt-1 flex items-center gap-2 text-xs text-zinc-500">{children}{hint}</div>
-      </CardContent>
-    </Card>
-  );
+  return <Change value={change(cur, prev)} inverse={inverse} />;
 }
 
 /** One row of the profit statement: this period, and the comparison when it's comparable. */
@@ -46,12 +34,39 @@ function Line({ label, cur, prev, sign = 1, strong = false, note }: {
   label: React.ReactNode; cur: number; prev: number | null; sign?: 1 | -1; strong?: boolean; note?: string;
 }) {
   const fmt = (n: number) => (sign < 0 && n !== 0 ? `−${money(n)}` : money(n));
+  const td = cn("py-1.5", strong && "border-t border-zinc-200 font-bold");
   return (
-    <tr className={strong ? "border-t font-semibold" : ""}>
-      <td className="py-1.5 pr-3">{label}{note && <span className="text-xs text-zinc-500"> {note}</span>}</td>
-      <td className={`py-1.5 pr-3 text-right ${sign < 0 ? "text-red-600" : ""}`}>{fmt(cur)}</td>
-      <td className="py-1.5 text-right text-zinc-500">{prev == null ? "—" : fmt(prev)}</td>
+    <tr>
+      <td className={cn(td, "pr-3")}>{label}{note && <span className="text-caption text-zinc-500"> {note}</span>}</td>
+      <td className={cn(td, "pr-3 text-right", sign < 0 && "text-zinc-600")}>{fmt(cur)}</td>
+      <td className={cn(td, "text-right text-zinc-500")}>{prev == null ? "—" : fmt(prev)}</td>
     </tr>
+  );
+}
+
+/** A label / amount row in the money position list. */
+function Row({ label, value, hint, href, negative, strong, big }: {
+  label: string; value: string; hint?: string; href?: string; negative?: boolean; strong?: boolean; big?: boolean;
+}) {
+  const td = cn("py-1.5", strong && "border-t border-zinc-200 font-bold", big && "border-t-2 border-zinc-300 py-2 text-heading font-bold");
+  return (
+    <tr>
+      <td className={cn(td, "pr-3")}>
+        {href ? <Link href={href} className="hover:underline">{label}</Link> : label}
+        {hint && <span className="text-caption text-zinc-500"> ({hint})</span>}
+      </td>
+      <td className={cn(td, "text-right", negative && "text-red-700")}>{value}</td>
+    </tr>
+  );
+}
+
+function Figure({ label, value, hint, muted }: { label: string; value: string; hint?: React.ReactNode; muted?: boolean }) {
+  return (
+    <div className={cn("rounded-lg border border-zinc-200 px-3 py-2.5", muted && "bg-zinc-50")}>
+      <div className="text-zinc-500">{label}</div>
+      <div className="mt-1 text-stat font-bold tabular-nums">{value}</div>
+      {hint && <div className="mt-0.5 text-caption text-zinc-500">{hint}</div>}
+    </div>
   );
 }
 
@@ -67,104 +82,97 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
   // In a running month expenses are booked per month, so only order results compare fairly.
   const cmp = (n: number) => (partial || !comparable ? null : n);
   const prevOf = (n: number) => (comparable ? n : null);
+  const periodLabel = partial ? "თვე დღემდე" : monthName(selected.year, selected.month);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 pb-10 space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-bold">ფინანსები</h1>
-          <p className="text-sm text-zinc-500 mt-1">
-            {partial
-              ? <>{day(selected.start)} – {day(new Date(selected.end.getTime() - 1))} (მიმდინარე){comparable && <>, შედარება: {day(comparison.start)} – {day(new Date(comparison.end.getTime() - 1))}</>}</>
-              : <>{monthName(selected.year, selected.month)}{comparable && <>, შედარება: {monthName(comparison.year, comparison.month)}</>}</>}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+    <Page
+      title="ფინანსები"
+      subtitle={partial
+        ? <>{day(selected.start)} – {day(new Date(selected.end.getTime() - 1))} (მიმდინარე){comparable && <>, შედარება: {day(comparison.start)} – {day(new Date(comparison.end.getTime() - 1))}</>}</>
+        : <>{monthName(selected.year, selected.month)}{comparable && <>, შედარება: {monthName(comparison.year, comparison.month)}</>}</>}
+      actions={<>
+        <Button variant="outline" asChild>
           <a
             href={`/admin/finances/export?month=${monthKey(selected)}`}
-            className="inline-flex h-9 items-center rounded-md border bg-white px-3 text-sm hover:bg-zinc-50"
             title="თვის ყველა ფულადი მოძრაობა ბუღალტრისთვის: ბანკი, დამფუძნებლის გადახდები, გაყიდვები"
           >
             ექსპორტი (CSV)
           </a>
-          <MonthPicker months={r.months} selected={selected} />
-        </div>
-      </div>
-
+        </Button>
+        <MonthPicker months={r.months} selected={selected} />
+      </>}
+    >
       {/* Headline */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi title="შემოსავალი (მიტანილი)" value={money(c.totalRevenue)}><Delta cur={c.totalRevenue} prev={p.totalRevenue} /></Kpi>
-        <Kpi title="მოგება რეკლამამდე და ხარჯებამდე" value={money(c.grossProfit)}><Delta cur={c.grossProfit} prev={p.grossProfit} /></Kpi>
-        <Kpi title="წმინდა მოგება" value={money(c.netProfit)}
-          hint={partial ? "თვე ჯერ არ დასრულებულა" : undefined}>
-          {!partial && <Delta cur={c.netProfit} prev={p.netProfit} />}
-        </Kpi>
-        <Kpi title="მიტანილი შეკვეთები" value={String(c.orderCount)} hint={`საშუალო ${money(c.averageOrderValue)}`}>
-          <Delta cur={c.orderCount} prev={p.orderCount} />
-        </Kpi>
-      </div>
+      <StatGrid>
+        <Stat label="შემოსავალი (მიტანილი)" value={money(c.totalRevenue)} hint={<Delta cur={c.totalRevenue} prev={p.totalRevenue} />} />
+        <Stat label="მოგება რეკლამამდე და ხარჯებამდე" value={money(c.grossProfit)} hint={<Delta cur={c.grossProfit} prev={p.grossProfit} />} />
+        <Stat label="წმინდა მოგება" value={money(c.netProfit)} tone={c.netProfit < 0 ? "critical" : "default"}
+          hint={partial ? "თვე ჯერ არ დასრულებულა" : <Delta cur={c.netProfit} prev={p.netProfit} />} />
+        <Stat label="მიტანილი შეკვეთები" value={String(c.orderCount)}
+          hint={<><Delta cur={c.orderCount} prev={p.orderCount} /> · საშუალო {money(c.averageOrderValue)}</>} />
+      </StatGrid>
 
       {projection && (
-        <p className="text-sm text-zinc-600 bg-white border rounded-xl px-4 py-3">
-          ამ ტემპით თვის ბოლოს დაახლოებით: შემოსავალი <b>{money(projection.revenue)}</b> · მოგება რეკლამამდე{" "}
-          <b>{money(projection.grossProfit)}</b> · წმინდა მოგება <b>{money(projection.netProfit)}</b> · ~{projection.orderCount} მიტანილი შეკვეთა.{" "}
-          <span className="text-zinc-400">უბრალო პროგნოზია: თვის დარჩენილ დღეებს იგივე ტემპით ითვლის.</span>
-        </p>
+        <Banner tone="info" title="ამ ტემპით თვის ბოლოს დაახლოებით">
+          შემოსავალი <b>{money(projection.revenue)}</b>, მოგება რეკლამამდე <b>{money(projection.grossProfit)}</b>,
+          წმინდა მოგება <b>{money(projection.netProfit)}</b>, ~{projection.orderCount} მიტანილი შეკვეთა.{" "}
+          <span className="text-zinc-500">უბრალო პროგნოზია: თვის დარჩენილ დღეებს იგივე ტემპით ითვლის.</span>
+        </Banner>
       )}
 
       {/* Cash-on-delivery health */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi title="მიტანის მაჩვენებელი" value={pct(c.deliveryRate)}
-          hint={`${c.refusedCount} უარი · ${c.returnedCount} დაბრუნება`}>
-          {p.deliveryRate != null && c.deliveryRate != null && (
-            <span className="text-xs">({p.deliveryRate.toFixed(1)}% იყო)</span>
-          )}
-        </Kpi>
-        <Kpi title="რეკლამა 1 მიტანილ შეკვეთაზე" value={c.adCostPerDelivered == null ? "—" : money(c.adCostPerDelivered)}
-          hint={partial ? "მარკეტინგი თვის მიხედვით" : undefined}>
-          {!partial && c.adCostPerDelivered != null && p.adCostPerDelivered != null && (
-            <Delta cur={c.adCostPerDelivered} prev={p.adCostPerDelivered} inverse />
-          )}
-        </Kpi>
-        <Kpi title="წმინდა მოგება 1 მიტანილზე" value={c.netProfitPerDelivered == null ? "—" : money(c.netProfitPerDelivered)}
+      <StatGrid>
+        <Stat label="მიტანის მაჩვენებელი" value={pct(c.deliveryRate)}
+          hint={<>
+            {c.refusedCount} უარი · {c.returnedCount} დაბრუნება
+            {p.deliveryRate != null && c.deliveryRate != null && <> · იყო {p.deliveryRate.toFixed(1)}%</>}
+          </>} />
+        <Stat label="რეკლამა 1 მიტანილ შეკვეთაზე" value={c.adCostPerDelivered == null ? "—" : money(c.adCostPerDelivered)}
+          hint={partial
+            ? "მარკეტინგი თვის მიხედვით"
+            : c.adCostPerDelivered != null && p.adCostPerDelivered != null
+              ? <Delta cur={c.adCostPerDelivered} prev={p.adCostPerDelivered} inverse />
+              : undefined} />
+        <Stat label="წმინდა მოგება 1 მიტანილზე" value={c.netProfitPerDelivered == null ? "—" : money(c.netProfitPerDelivered)}
           hint="ყველა ხარჯის შემდეგ" />
-        <Kpi title="ROAS (შემოსავალი / მთელი მარკეტინგი)" value={c.marketingExpenses > 0 ? `${c.roas.toFixed(2)}x` : "—"}
+        <Stat label="ROAS (შემოსავალი / მთელი მარკეტინგი)" value={c.marketingExpenses > 0 ? `${c.roas.toFixed(2)}x` : "—"}
           hint={<>
             ზღვარი {c.breakEvenRoas == null ? "—" : `${c.breakEvenRoas.toFixed(2)}x`}
-            {c.profitPerAdLari != null && <> · 1₾ რეკლამა → {c.profitPerAdLari.toFixed(2)}₾ მოგება</>}
-          </>}
-        />
-      </div>
+            {c.profitPerAdLari != null && <> · 1₾ რეკლამაზე {c.profitPerAdLari.toFixed(2)}₾ მოგება</>}
+          </>} />
+      </StatGrid>
 
       {/* Where leads cost money, and whether the next purchase is affordable */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi title="რეკლამა 1 ლიდზე" value={acq.costPerLead == null ? "—" : money(acq.costPerLead)}
-          hint={`${acq.leads} ლიდი ამ პერიოდში`} />
-        <Kpi title="რეკლამა 1 დადასტურებულზე" value={acq.costPerConfirmed == null ? "—" : money(acq.costPerConfirmed)}
-          hint={`${acq.confirmed} დადასტურდა${acq.leads > 0 ? ` (${((acq.confirmed / acq.leads) * 100).toFixed(0)}%)` : ""}`} />
-        <Kpi title="თავისუფალი თანხა" value={money(cash.freeCash)}
-          hint={cash.runwayDays == null ? "ხარჯი ამ პერიოდში არ არის" : `ჰყოფნის ~${Math.floor(cash.runwayDays)} დღე რეკლამასა და ხარჯებს`} />
-        <Kpi title="შემდეგი შესყიდვა" value={cash.reorderCost == null ? "—" : money(cash.reorderCost)}
-          hint={
-            cash.verdict === "now" ? <span className="text-green-700">ახლავე შეგიძლიათ</span>
-            : cash.verdict === "after-couriers" ? <span className="text-amber-700">კურიერის ჩარიცხვის შემდეგ</span>
-            : cash.verdict === "short" ? <span className="text-red-600">აკლია {money(cash.shortfall)}</span>
-            : "შესყიდვა ჯერ არ ყოფილა"
-          } />
+      <div className="space-y-2">
+        <StatGrid>
+          <Stat label="რეკლამა 1 ლიდზე" value={acq.costPerLead == null ? "—" : money(acq.costPerLead)}
+            hint={`${acq.leads} ლიდი ამ პერიოდში`} />
+          <Stat label="რეკლამა 1 დადასტურებულზე" value={acq.costPerConfirmed == null ? "—" : money(acq.costPerConfirmed)}
+            hint={`${acq.confirmed} დადასტურდა${acq.leads > 0 ? ` (${((acq.confirmed / acq.leads) * 100).toFixed(0)}%)` : ""}`} />
+          <Stat label="თავისუფალი თანხა" value={money(cash.freeCash)} tone={cash.freeCash < 0 ? "critical" : "default"}
+            hint={cash.runwayDays == null ? "ხარჯი ამ პერიოდში არ არის" : `ჰყოფნის ~${Math.floor(cash.runwayDays)} დღე რეკლამასა და ხარჯებს`} />
+          <Stat label="შემდეგი შესყიდვა" value={cash.reorderCost == null ? "—" : money(cash.reorderCost)}
+            hint={
+              cash.verdict === "now" ? <Badge tone="success">ახლავე შეგიძლიათ</Badge>
+              : cash.verdict === "after-couriers" ? <Badge tone="warning">კურიერის ჩარიცხვის შემდეგ</Badge>
+              : cash.verdict === "short" ? <Badge tone="critical">აკლია {money(cash.shortfall)}</Badge>
+              : "შესყიდვა ჯერ არ ყოფილა"
+            } />
+        </StatGrid>
+        <p className="text-caption text-zinc-500">
+          თავისუფალი თანხა = ბანკი − მომწოდებლის ვალი − გადასახადი (დამფუძნებლის ვალი არ ითვლება). შემდეგი შესყიდვა = ბოლო შესყიდვის ჯამი.
+          „კურიერის ჩარიცხვის შემდეგ“ ითვლის მოსალოდნელ {money(exp.fromCouriers)}-ს.
+        </p>
       </div>
-      <p className="-mt-3 text-xs text-zinc-500">
-        თავისუფალი თანხა = ბანკი − მომწოდებლის ვალი − გადასახადი (დამფუძნებლის ვალი არ ითვლება). შემდეგი შესყიდვა = ბოლო შესყიდვის ჯამი.
-        „კურიერის ჩარიცხვის შემდეგ“ ითვლის მოსალოდნელ {money(exp.fromCouriers)}-ს.
-      </p>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2">
         {/* Profit statement */}
         <Card>
           <CardHeader><CardTitle>მოგება-ზარალი</CardTitle></CardHeader>
           <CardContent>
-            <table className="w-full text-sm">
-              <thead className="text-xs text-zinc-500">
-                <tr><th /><th className="text-right pr-3 font-normal">ახლა</th><th className="text-right font-normal">შედარება</th></tr>
+            <table className="w-full text-body tabular-nums">
+              <thead className="text-caption text-zinc-500">
+                <tr><th /><th className="pr-3 text-right font-normal">ახლა</th><th className="text-right font-normal">შედარება</th></tr>
               </thead>
               <tbody>
                 <Line label="შემოსავალი" cur={c.totalRevenue} prev={prevOf(p.totalRevenue)} />
@@ -183,8 +191,8 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
                 <Line label="წმინდა მოგება" cur={c.netProfit} prev={cmp(p.netProfit)} strong />
               </tbody>
             </table>
-            <p className="text-xs text-zinc-500 mt-3">
-              მარჟა: {pct(c.totalRevenue > 0 ? c.grossMargin : null)} რეკლამამდე · {pct(c.totalRevenue > 0 ? c.netMargin : null)} წმინდა.
+            <p className="mt-3 text-caption text-zinc-500">
+              მარჟა: {pct(c.totalRevenue > 0 ? c.grossMargin : null)} რეკლამამდე, {pct(c.totalRevenue > 0 ? c.netMargin : null)} წმინდა.
               {partial && " ხარჯები თვეზეა აღრიცხული, ამიტომ მიმდინარე თვეში მათი შედარება არ ჩანს."}
             </p>
           </CardContent>
@@ -193,47 +201,37 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
         {/* Where the money is */}
         <Card>
           <CardHeader><CardTitle>სად არის ფული (ახლა)</CardTitle></CardHeader>
-          <CardContent>
-            <table className="w-full text-sm">
+          <CardContent className="space-y-3">
+            <table className="w-full text-body tabular-nums">
               <tbody>
-                <tr><td className="py-1.5">ბანკი</td><td className="text-right">{money(pos.bank)}</td></tr>
-                {pos.couriers >= 0 && (
-                  <tr><td className="py-1.5"><Link href="/admin/remittances" className="hover:underline">კურიერებს გვმართებთ</Link></td><td className="text-right">{money(pos.couriers)}</td></tr>
-                )}
-                <tr><td className="py-1.5"><Link href="/admin/stocks" className="hover:underline">მარაგი საწყობში</Link> <span className="text-xs text-zinc-500">(თვითღირ.)</span></td><td className="text-right">{money(pos.stock)}</td></tr>
-                <tr><td className="py-1.5">ამანათები კურიერთან <span className="text-xs text-zinc-500">(თვითღირ.)</span></td><td className="text-right">{money(pos.withCouriers)}</td></tr>
+                <Row label="ბანკი" value={money(pos.bank)} />
+                {pos.couriers >= 0 && <Row label="კურიერებს გვმართებთ" href="/admin/remittances" value={money(pos.couriers)} />}
+                <Row label="მარაგი საწყობში" href="/admin/stocks" hint="თვითღირ." value={money(pos.stock)} />
+                <Row label="ამანათები კურიერთან" hint="თვითღირ." value={money(pos.withCouriers)} />
                 {pos.purchasesOnTheWay > 0 && (
-                  <tr><td className="py-1.5"><Link href="/admin/purchases" className="hover:underline">გადახდილი, გზაში მყოფი შესყიდვები</Link></td><td className="text-right">{money(pos.purchasesOnTheWay)}</td></tr>
+                  <Row label="გადახდილი, გზაში მყოფი შესყიდვები" href="/admin/purchases" value={money(pos.purchasesOnTheWay)} />
                 )}
-                <tr className="border-t font-medium"><td className="py-1.5">გვაქვს</td><td className="text-right">{money(pos.assets)}</td></tr>
+                <Row label="გვაქვს" value={money(pos.assets)} strong />
 
-                {pos.founderLoan > 0 && (
-                  <tr><td className="py-1.5"><Link href="/admin/expenses" className="hover:underline">დამფუძნებლის ვალი</Link></td><td className="text-right text-red-600">−{money(pos.founderLoan)}</td></tr>
-                )}
-                {pos.owedToSuppliers > 0 && (
-                  <tr><td className="py-1.5"><Link href="/admin/purchases" className="hover:underline">მომწოდებლებს ვმართებთ</Link></td><td className="text-right text-red-600">−{money(pos.owedToSuppliers)}</td></tr>
-                )}
-                {pos.couriers < 0 && (
-                  <tr><td className="py-1.5"><Link href="/admin/remittances" className="hover:underline">კურიერებს ვმართებთ</Link></td><td className="text-right text-red-600">−{money(-pos.couriers)}</td></tr>
-                )}
+                {pos.founderLoan > 0 && <Row label="დამფუძნებლის ვალი" href="/admin/expenses" value={`−${money(pos.founderLoan)}`} negative />}
+                {pos.owedToSuppliers > 0 && <Row label="მომწოდებლებს ვმართებთ" href="/admin/purchases" value={`−${money(pos.owedToSuppliers)}`} negative />}
+                {pos.couriers < 0 && <Row label="კურიერებს ვმართებთ" href="/admin/remittances" value={`−${money(-pos.couriers)}`} negative />}
                 {pos.taxOwed != null && pos.taxOwed > 0 && (
-                  <tr><td className="py-1.5">გადასახდელი ბრუნვის გადასახადი <span className="text-xs text-zinc-500">(შეფასება)</span></td><td className="text-right text-red-600">−{money(pos.taxOwed)}</td></tr>
+                  <Row label="გადასახდელი ბრუნვის გადასახადი" hint="შეფასება" value={`−${money(pos.taxOwed)}`} negative />
                 )}
-                <tr className="border-t font-medium"><td className="py-1.5">გვმართებს</td><td className="text-right">{pos.liabilities > 0 ? `−${money(pos.liabilities)}` : money(0)}</td></tr>
-
-                <tr className="border-t-2 text-base font-bold">
-                  <td className="py-2">ბიზნესის ღირებულება</td>
-                  <td className={`text-right ${pos.netWorth >= 0 ? "text-green-700" : "text-red-600"}`}>{money(pos.netWorth)}</td>
-                </tr>
+                <Row label="გვმართებს" value={pos.liabilities > 0 ? `−${money(pos.liabilities)}` : money(0)} strong />
+                <Row label="ბიზნესის ღირებულება" value={money(pos.netWorth)} negative={pos.netWorth < 0} big />
               </tbody>
             </table>
-            <p className={`text-xs mt-2 ${pos.reconciled ? "text-green-700" : "text-red-600"}`}>
-              {pos.reconciled
-                ? "✓ ბანკის ჩანაწერები შეთანხმებულია"
-                : `⚠ ბანკის ჩანაწერებში სხვაობაა (${money(pos.reconciliationGap)}): რომელიმე ჩანაწერი აკლია ან ზედმეტია.`}
-            </p>
+            {pos.reconciled ? (
+              <Badge tone="success">ბანკის ჩანაწერები შეთანხმებულია</Badge>
+            ) : (
+              <Banner tone="critical">
+                ბანკის ჩანაწერებში სხვაობაა ({money(pos.reconciliationGap)}): რომელიმე ჩანაწერი აკლია ან ზედმეტია.
+              </Banner>
+            )}
             {pos.taxOwed != null && (
-              <p className="text-xs text-zinc-500 mt-1">
+              <p className="text-caption text-zinc-500">
                 გადასახადი = ყველა მიტანილი შეკვეთის შემოსავალი × ახლანდელი განაკვეთი − გადახდილი (TAX ხარჯები).
               </p>
             )}
@@ -245,28 +243,21 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
       <Card>
         <CardHeader><CardTitle>მოსალოდნელი შემოსავალი</CardTitle></CardHeader>
         <CardContent>
-          <div className="grid gap-4 sm:grid-cols-3 text-sm">
-            <div className="rounded-md border p-3">
-              <div className="text-zinc-500">გზაშია ({exp.onTheWay.count} ამანათი)</div>
-              <div className="text-xl font-bold mt-1">{money(exp.onTheWay.net)}</div>
-              <div className="text-xs text-zinc-500 mt-1">
-                ასაღები {money(exp.onTheWay.cash)} − კურიერის საფასური {money(exp.onTheWay.courierFees)}
-              </div>
-            </div>
-            <div className="rounded-md border p-3">
-              <div className="text-zinc-500">გასაგზავნი ({exp.toShip.count} შეკვეთა)</div>
-              <div className="text-xl font-bold mt-1">{money(exp.toShip.value)}</div>
-              <div className="text-xs text-zinc-500 mt-1">დადასტურებული, ჯერ არ გაგზავნილა</div>
-            </div>
-            <div className="rounded-md border p-3 bg-zinc-50">
-              <div className="text-zinc-500">სულ მოსალოდნელი კურიერებისგან</div>
-              <div className="text-xl font-bold mt-1">{money(exp.fromCouriers)}</div>
-              <div className="text-xs text-zinc-500 mt-1">
-                ახლა გვმართებენ {money(pos.couriers)} + გზაში {money(exp.onTheWay.net)}
-              </div>
-            </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Figure
+              label={`გზაშია (${exp.onTheWay.count} ამანათი)`}
+              value={money(exp.onTheWay.net)}
+              hint={<>ასაღები {money(exp.onTheWay.cash)} − კურიერის საფასური {money(exp.onTheWay.courierFees)}</>}
+            />
+            <Figure label={`გასაგზავნი (${exp.toShip.count} შეკვეთა)`} value={money(exp.toShip.value)} hint="დადასტურებული, ჯერ არ გაგზავნილა" />
+            <Figure
+              label="სულ მოსალოდნელი კურიერებისგან"
+              value={money(exp.fromCouriers)}
+              hint={<>ახლა გვმართებენ {money(pos.couriers)} + გზაში {money(exp.onTheWay.net)}</>}
+              muted
+            />
           </div>
-          <p className="text-xs text-zinc-500 mt-3">
+          <p className="mt-3 text-caption text-zinc-500">
             პროგნოზია: თუ ყველა ამანათი ჩაბარდა. „სად არის ფული“-ში არ ითვლება, სანამ შეკვეთა არ მიიტანება.
           </p>
         </CardContent>
@@ -280,24 +271,20 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <div className="text-sm text-zinc-500">{partial ? "ამ თვეში დღემდე" : monthName(selected.year, selected.month)}</div>
-              <div className="text-2xl font-bold mt-1">{money(r.stockSpend.period)}</div>
-              {r.stockSpend.periodByFounder > 0 && (
-                <div className="text-xs text-zinc-500">მათ შორის პირადად: {money(r.stockSpend.periodByFounder)}</div>
-              )}
-            </div>
-            <div>
-              <div className="text-sm text-zinc-500">სულ, დასაწყისიდან</div>
-              <div className="text-2xl font-bold mt-1">{money(r.stockSpend.allTime)}</div>
-              {r.stockSpend.allTimeByFounder > 0 && (
-                <div className="text-xs text-zinc-500">მათ შორის პირადად: {money(r.stockSpend.allTimeByFounder)}</div>
-              )}
-            </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Figure
+              label={partial ? "ამ თვეში დღემდე" : monthName(selected.year, selected.month)}
+              value={money(r.stockSpend.period)}
+              hint={r.stockSpend.periodByFounder > 0 ? `მათ შორის პირადად: ${money(r.stockSpend.periodByFounder)}` : undefined}
+            />
+            <Figure
+              label="სულ, დასაწყისიდან"
+              value={money(r.stockSpend.allTime)}
+              hint={r.stockSpend.allTimeByFounder > 0 ? `მათ შორის პირადად: ${money(r.stockSpend.allTimeByFounder)}` : undefined}
+            />
           </div>
-          <p className="text-xs text-zinc-500 mt-3">
-            შესყიდვებზე გადახდილი თანხა (საქონელი, კარგო, განბაჟება) გადახდის თარიღით. ეს ხარჯი არ არის — მოგებაში
+          <p className="mt-3 text-caption text-zinc-500">
+            შესყიდვებზე გადახდილი თანხა (საქონელი, კარგო, განბაჟება) გადახდის თარიღით. ეს ხარჯი არ არის: მოგებაში
             თვითღირებულებად შედის, როცა ერთეული იყიდება; გაუყიდავი ნაწილი „მარაგში“ ჩანს.
           </p>
         </CardContent>
@@ -305,113 +292,118 @@ export default async function FinancesPage({ searchParams }: { searchParams: Pro
 
       {/* Products */}
       <Card>
-        <CardHeader><CardTitle>პროდუქტები ({partial ? "თვე დღემდე" : monthName(selected.year, selected.month)})</CardTitle></CardHeader>
-        <CardContent>
-          {r.products.length === 0 ? (
-            <p className="text-sm text-zinc-500">ამ პერიოდში მიტანილი ან დაბრუნებული შეკვეთა არ არის.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="text-left text-xs text-zinc-500">
-                  <tr>
-                    <th className="py-2 pr-3">პროდუქტი</th>
-                    <th className="py-2 pr-3 text-right">მიტანილი</th>
-                    <th className="py-2 pr-3 text-right">ერთ.</th>
-                    <th className="py-2 pr-3 text-right">დაბრუნ.</th>
-                    <th className="py-2 pr-3 text-right">შემოსავალი</th>
-                    <th className="py-2 pr-3 text-right">თვითღირ.</th>
-                    <th className="py-2 pr-3 text-right">კურიერი</th>
-                    <th className="py-2 pr-3 text-right">დაბრუნებების ხარჯი</th>
-                    <th className="py-2 pr-3 text-right">მოგება რეკლამამდე</th>
-                    {r.ads.synced && <th className="py-2 pr-3 text-right">რეკლამა (მხოლოდ Meta)</th>}
-                    {r.ads.synced && <th className="py-2 text-right">მოგება რეკლამის შემდეგ</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {r.products.map((x) => (
-                    <tr key={x.productId ?? x.title} className="border-t">
-                      <td className="py-2 pr-3">{x.title}</td>
-                      <td className="py-2 pr-3 text-right">{x.delivered}</td>
-                      <td className="py-2 pr-3 text-right">{x.units}</td>
-                      <td className="py-2 pr-3 text-right">{x.failed || "—"}</td>
-                      <td className="py-2 pr-3 text-right">{money(x.revenue)}</td>
-                      <td className="py-2 pr-3 text-right text-zinc-600">{money(x.productCost)}</td>
-                      <td className="py-2 pr-3 text-right text-zinc-600">{money(x.deliveryCosts)}</td>
-                      <td className="py-2 pr-3 text-right text-zinc-600">{x.failedCosts ? money(x.failedCosts) : "—"}</td>
-                      <td className={`py-2 pr-3 text-right ${x.profit < 0 ? "text-red-600" : ""}`}>
-                        {money(x.profit)}
-                        {x.delivered > 0 && <span className="block text-xs text-zinc-500">{money(x.profit / x.delivered)} / შეკვ.</span>}
-                      </td>
-                      {r.ads.synced && (
-                        <td className="py-2 pr-3 text-right text-zinc-600">
-                          {x.adSpend ? money(x.adSpend) : "—"}
-                          {x.roas != null && <span className="block text-xs text-zinc-500">ROAS {x.roas.toFixed(2)}x</span>}
-                        </td>
-                      )}
-                      {r.ads.synced && (
-                        <td className={`py-2 text-right font-medium ${x.profitAfterAds < 0 ? "text-red-600" : ""}`}>
-                          {money(x.profitAfterAds)}
-                          {x.delivered > 0 && <span className="block text-xs font-normal text-zinc-500">{money(x.profitAfterAds / x.delivered)} / შეკვ.</span>}
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {!r.ads.synced ? (
-            <p className="text-xs text-zinc-500 mt-2">
-              რეკლამა პროდუქტებზე ნაწილდება Meta-ს ჩართვის შემდეგ (<Link href="/admin/settings" className="underline">პარამეტრები</Link>).
-            </p>
-          ) : r.ads.unassigned > 0 ? (
-            <p className="text-xs text-amber-700 mt-2">
-              {money(r.ads.unassigned)} რეკლამა კამპანიებზეა, რომლებიც პროდუქტზე არ არის მიბმული —{" "}
-              <Link href="/admin/settings" className="underline">მიაბით პარამეტრებში</Link>.
-            </p>
-          ) : null}
-        </CardContent>
+        <CardHeader><CardTitle>პროდუქტები ({periodLabel})</CardTitle></CardHeader>
+        {r.products.length === 0 ? (
+          <CardContent>
+            <p className="text-zinc-500">ამ პერიოდში მიტანილი ან დაბრუნებული შეკვეთა არ არის.</p>
+          </CardContent>
+        ) : (
+          <TableBox className="max-h-[calc(100dvh-8rem)] border-t border-zinc-200">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead stickyLeft>პროდუქტი</TableHead>
+                  <TableHead numeric>მიტანილი</TableHead>
+                  <TableHead numeric>ერთ.</TableHead>
+                  <TableHead numeric>დაბრუნ.</TableHead>
+                  <TableHead numeric>შემოსავალი</TableHead>
+                  <TableHead numeric>თვითღირ.</TableHead>
+                  <TableHead numeric>კურიერი</TableHead>
+                  <TableHead numeric>დაბრუნებების ხარჯი</TableHead>
+                  <TableHead numeric>მოგება რეკლამამდე</TableHead>
+                  {r.ads.synced && <TableHead numeric>რეკლამა (Meta)</TableHead>}
+                  {r.ads.synced && <TableHead numeric>მოგება რეკლამის შემდეგ</TableHead>}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {r.products.map((x) => (
+                  <TableRow key={x.productId ?? x.title}>
+                    <TableCell stickyLeft className="max-w-[260px] truncate">{x.title}</TableCell>
+                    <TableCell numeric>{x.delivered}</TableCell>
+                    <TableCell numeric>{x.units}</TableCell>
+                    <TableCell numeric>{x.failed || "—"}</TableCell>
+                    <TableCell numeric>{money(x.revenue)}</TableCell>
+                    <TableCell numeric className="text-zinc-600">{money(x.productCost)}</TableCell>
+                    <TableCell numeric className="text-zinc-600">{money(x.deliveryCosts)}</TableCell>
+                    <TableCell numeric className="text-zinc-600">{x.failedCosts ? money(x.failedCosts) : "—"}</TableCell>
+                    <TableCell numeric className={cn(x.profit < 0 && "text-red-700")}>
+                      {money(x.profit)}
+                      {x.delivered > 0 && <span className="block text-caption text-zinc-500">{money(x.profit / x.delivered)} / შეკვ.</span>}
+                    </TableCell>
+                    {r.ads.synced && (
+                      <TableCell numeric className="text-zinc-600">
+                        {x.adSpend ? money(x.adSpend) : "—"}
+                        {x.roas != null && <span className="block text-caption text-zinc-500">ROAS {x.roas.toFixed(2)}x</span>}
+                      </TableCell>
+                    )}
+                    {r.ads.synced && (
+                      <TableCell numeric className={cn("font-bold", x.profitAfterAds < 0 && "text-red-700")}>
+                        {money(x.profitAfterAds)}
+                        {x.delivered > 0 && <span className="block text-caption font-normal text-zinc-500">{money(x.profitAfterAds / x.delivered)} / შეკვ.</span>}
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableBox>
+        )}
+        {(!r.ads.synced || r.ads.unassigned > 0) && (
+          <div className="border-t border-zinc-200 px-4 py-3">
+            {!r.ads.synced ? (
+              <p className="text-caption text-zinc-500">
+                რეკლამა პროდუქტებზე ნაწილდება Meta-ს ჩართვის შემდეგ (<Link href="/admin/settings" className="underline">პარამეტრები</Link>).
+              </p>
+            ) : (
+              <p className="text-caption text-amber-700">
+                {money(r.ads.unassigned)} რეკლამა კამპანიებზეა, რომლებიც პროდუქტზე არ არის მიბმული.{" "}
+                <Link href="/admin/settings" className="underline">მიაბით პარამეტრებში</Link>
+              </p>
+            )}
+          </div>
+        )}
       </Card>
 
       {/* History */}
       <Card>
         <CardHeader><CardTitle>თვეების მიხედვით</CardTitle></CardHeader>
-        <CardContent className="overflow-x-auto space-y-4">
+        <CardContent>
           <MonthlyTrend rows={[...r.history].reverse()} />
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs text-zinc-500">
-              <tr>
-                <th className="py-2 pr-3">თვე</th>
-                <th className="py-2 pr-3 text-right">შემოსავალი</th>
-                <th className="py-2 pr-3 text-right">მოგება რეკლამამდე</th>
-                <th className="py-2 pr-3 text-right">მარკეტინგი</th>
-                <th className="py-2 pr-3 text-right">წმინდა მოგება</th>
-                <th className="py-2 pr-3 text-right">მიტანილი</th>
-                <th className="py-2 text-right">მიტანის %</th>
-              </tr>
-            </thead>
-            <tbody>
+        </CardContent>
+        <TableBox className="max-h-[calc(100dvh-8rem)] border-t border-zinc-200">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead stickyLeft>თვე</TableHead>
+                <TableHead numeric>შემოსავალი</TableHead>
+                <TableHead numeric>მოგება რეკლამამდე</TableHead>
+                <TableHead numeric>მარკეტინგი</TableHead>
+                <TableHead numeric>წმინდა მოგება</TableHead>
+                <TableHead numeric>მიტანილი</TableHead>
+                <TableHead numeric>მიტანის %</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {r.history.map((h) => (
-                <tr key={`${h.year}-${h.month}`} className="border-t">
-                  <td className="py-2 pr-3">
+                <TableRow key={`${h.year}-${h.month}`}>
+                  <TableCell stickyLeft>
                     <Link href={`/admin/finances?month=${monthKey(h)}`} className="hover:underline">
                       {monthName(h.year, h.month)}
                     </Link>
-                    {h.partial && <span className="text-xs text-zinc-500"> (მიმდინარე)</span>}
-                  </td>
-                  <td className="py-2 pr-3 text-right">{money(h.revenue)}</td>
-                  <td className="py-2 pr-3 text-right">{money(h.grossProfit)}</td>
-                  <td className="py-2 pr-3 text-right text-zinc-600">{money(h.marketing)}</td>
-                  <td className={`py-2 pr-3 text-right font-medium ${h.netProfit < 0 ? "text-red-600" : ""}`}>{money(h.netProfit)}</td>
-                  <td className="py-2 pr-3 text-right">{h.delivered}</td>
-                  <td className="py-2 text-right">{pct(h.deliveryRate)}</td>
-                </tr>
+                    {h.partial && <span className="text-caption text-zinc-500"> (მიმდინარე)</span>}
+                  </TableCell>
+                  <TableCell numeric>{money(h.revenue)}</TableCell>
+                  <TableCell numeric>{money(h.grossProfit)}</TableCell>
+                  <TableCell numeric className="text-zinc-600">{money(h.marketing)}</TableCell>
+                  <TableCell numeric className={cn("font-bold", h.netProfit < 0 && "text-red-700")}>{money(h.netProfit)}</TableCell>
+                  <TableCell numeric>{h.delivered}</TableCell>
+                  <TableCell numeric>{pct(h.deliveryRate)}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </CardContent>
+            </TableBody>
+          </Table>
+        </TableBox>
       </Card>
-    </div>
+    </Page>
   );
 }
-
