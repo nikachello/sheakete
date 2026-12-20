@@ -36,6 +36,7 @@ export async function createLead(rawData: unknown) {
       const field = parsed.error.issues[0]?.path[0];
       return {
         success: false as const,
+        field: field === "name" || field === "phone" ? field : undefined,
         error: field === "name"
           ? "გთხოვთ მიუთითოთ სახელი და გვარი."
           : field === "phone"
@@ -47,7 +48,7 @@ export async function createLead(rawData: unknown) {
     let phone: string;
     try { phone = normalizePhone(input.phone); }
     catch {
-      return { success: false as const, error: "გთხოვთ მიუთითოთ სწორი ქართული ტელეფონის ნომერი (მაგ. 5XX XX XX XX)." };
+      return { success: false as const, field: "phone" as const, error: "გთხოვთ მიუთითოთ სწორი ქართული ტელეფონის ნომერი (მაგ. 5XX XX XX XX)." };
     }
     const product = await client.withConfig({ useCdn: false }).fetch<ProductOffer | null>(
       `*[_type == "product" && _id == $id && !(_id in path("drafts.**")) && defined(slug.current)][0]{_id,title,"slug":slug.current,price,unit,combos[]{_key,quantity,totalPrice}}`,
