@@ -19,6 +19,8 @@ import {
   stageChangeSchema,
 } from "@/validations/order.validation";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { sendShippedSms } from "@/services/sms/sms.service";
 import {
   OrderStatus,
   OrderType,
@@ -119,6 +121,8 @@ export async function changeOrderStage(
     const change = stageChangeSchema.parse(rawChange);
     await prisma.$transaction((tx) => changeStage(tx, orderId, change, new Date(), viewer.name));
     if (change.to === OrderStatus.CONFIRMED) scheduleConversions(orderId);
+    // "Shipped" SMS after the change is saved; a failed SMS can't undo it.
+    if (change.to === OrderStatus.SHIPPED) after(() => sendShippedSms([orderId], viewer.name));
     revalidateOrders();
     return { success: true };
   } catch (error) {
@@ -148,6 +152,9 @@ export async function shipOrders(rawIds: unknown): Promise<
         failed.push({ id, error: errorMessage(error, "სტატუსი ვერ შეიცვალა") });
       }
     }
+    // "Shipped" SMS to every order that moved; the orders are already saved.
+    const failedIds = new Set(failed.map((f) => f.id));
+    after(() => sendShippedSms(ids.filter((id) => !failedIds.has(id)), viewer.name));
     revalidateOrders();
     return { success: true, shipped, failed };
   } catch (error) {

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { SmsKind } from "@prisma-client";
 import { prisma } from "@/lib/prisma";
-import { sendSms, smsPhone, type SmsResult } from "@/lib/sms";
+import { sendSms, shippedSms, smsPhone, type SmsResult } from "@/lib/sms";
 
 export interface CustomerSms {
   orderId?: string | null;
@@ -39,4 +39,31 @@ export async function sendCustomerSms(sms: CustomerSms): Promise<SmsResult> {
     console.error("SMS sent; failed to write the SMS log:", error);
   }
   return result;
+}
+
+/**
+ * The "shipped" SMS for each order that is still shipped and has not had one yet
+ * (shipped, undone and shipped again still gets one text). Never throws.
+ * Sends a few at a time, so marking a whole day's parcels stays quick.
+ */
+export async function sendShippedSms(orderIds: string[], actor: string): Promise<void> {
+  if (!process.env.SMSOFFICE_API_KEY || !orderIds.length) return;
+  try {
+    const alreadyTexted = await prisma.smsMessage.findMany({
+      where: { orderId: { in: orderIds }, kind: "SHIPPED", status: { in: ["SENT", "DELIVERED"] } },
+      select: { orderId: true },
+    });
+    const skip = alreadyTexted.map((m) => m.orderId).filter((id): id is string => id != null);
+    const orders = await prisma.order.findMany({
+      where: { id: { in: orderIds.filter((id) => !skip.includes(id)) }, status: "SHIPPED" },
+      select: { id: true, customerPhone: true, productTitle: true, comboDetails: true, expectedPrice: true },
+    });
+    for (let i = 0; i < orders.length; i += 5) {
+      await Promise.all(orders.slice(i, i + 5).map((order) => sendCustomerSms({
+        orderId: order.id, phone: order.customerPhone, kind: "SHIPPED", text: shippedSms(order), actor,
+      })));
+    }
+  } catch (error) {
+    console.error("Orders shipped; shipped SMS unavailable:", error);
+  }
 }
