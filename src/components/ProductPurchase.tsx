@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import ProductOptions from "./ProductOptions";
 import CountdownTimer from "./CountdownTimer";
 import StickyOrderBar from "./StickyOrderBar";
-import { storeInfo } from "@/lib/store-info";
 import { ComboOptions } from "@/types/product";
 import { createLead } from "@/actions/public/leads-actions";
 import { getAttribution, trackMetaEvent } from "@/lib/meta/browser";
@@ -176,10 +175,6 @@ const ProductPurchase = ({
           </p>
           <p>გთხოვთ, უპასუხოთ ზარს, რომ შეკვეთა დროულად გამოგიგზავნოთ.</p>
         </div>
-        <p className="text-sm text-center text-green-900">
-          კითხვები გაქვთ? დაგვირეკეთ:{" "}
-          <a href={storeInfo.phoneHref} className="font-bold underline whitespace-nowrap">{storeInfo.phone}</a>
-        </p>
         <button
           onClick={() => { submissionId.current = null; setPlacedOrder(null); }}
           className="text-sm underline text-green-800"
