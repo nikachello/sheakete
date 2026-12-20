@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeaderRow } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { STAGE_LABELS } from "@/lib/orders/stages";
 import { SMS_MAX_LENGTH, smsParts } from "@/lib/sms";
+import { formatPhone } from "@/lib/phone";
 
 type Mode = "orders" | "phones";
 
@@ -26,7 +27,7 @@ const PERIODS = [
   { value: "365", label: "ბოლო წელი" },
 ];
 
-type Preview = { count: number; names: string[]; invalid: string[] } | null;
+type Preview = { count: number; people: { phone: string; name: string | null }[]; invalid: string[] } | null;
 
 /** Write one SMS and send it to customers picked by their orders, or to numbers typed by hand. */
 export function SmsComposer({ products, smsOn }: { products: string[]; smsOn: boolean }) {
@@ -39,6 +40,8 @@ export function SmsComposer({ products, smsOn }: { products: string[]; smsOn: bo
   const [phones, setPhones] = useState("");
   const [text, setText] = useState("");
   const [preview, setPreview] = useState<Preview>(null);
+  // Numbers unticked by hand. Everyone the filter finds starts ticked.
+  const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
   const [sending, setSending] = useState(false);
 
   const audience = useMemo(() => mode === "phones"
@@ -49,7 +52,7 @@ export function SmsComposer({ products, smsOn }: { products: string[]; smsOn: bo
   // Count the people again shortly after the choice stops changing.
   useEffect(() => {
     const empty = mode === "orders" ? statuses.length === 0 : !phones.trim();
-    if (empty) { setPreview({ count: 0, names: [], invalid: [] }); return; }
+    if (empty) { setPreview({ count: 0, people: [], invalid: [] }); return; }
     let stale = false;
     const timer = setTimeout(async () => {
       const res = await previewSmsAudience(audience);
@@ -59,7 +62,14 @@ export function SmsComposer({ products, smsOn }: { products: string[]; smsOn: bo
   }, [audience, mode, statuses.length, phones]);
 
   const parts = smsParts(text.trim());
-  const people = preview?.count ?? 0;
+  const left = preview?.people.filter((p) => excluded.has(p.phone)).length ?? 0;
+  const people = Math.max(0, (preview?.count ?? 0) - left);
+  const tick = (phone: string) => setExcluded((set) => {
+    const next = new Set(set);
+    if (next.has(phone)) next.delete(phone); else next.add(phone);
+    return next;
+  });
+  const tickAll = (on: boolean) => setExcluded(on ? new Set() : new Set(preview?.people.map((p) => p.phone)));
   const toggle = (s: OrderStatus) =>
     setStatuses((list) => (list.includes(s) ? list.filter((x) => x !== s) : [...list, s]));
 
@@ -74,7 +84,7 @@ export function SmsComposer({ products, smsOn }: { products: string[]; smsOn: bo
     if (!ok) return;
     setSending(true);
     try {
-      const res = await sendCustomSmsAction(audience, text);
+      const res = await sendCustomSmsAction(audience, text, [...excluded]);
       if (!res.success) return void toast.error(res.error);
       if (res.sent > 0) toast.success(`${res.sent} SMS გაიგზავნა`);
       if (res.failed > 0) toast.error(`${res.failed} SMS ვერ გაიგზავნა: ${res.error}`);
@@ -140,9 +150,29 @@ export function SmsComposer({ products, smsOn }: { products: string[]; smsOn: bo
             <span className="text-zinc-500">ითვლება…</span>
           ) : (
             <>
-              <b>{preview.count} ადამიანი</b>
-              {preview.names.length > 0 && (
-                <span className="text-zinc-600">: {preview.names.join(", ")}{preview.count > preview.names.length ? " და სხვები" : ""}</span>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <span>
+                  <b>{people} ადამიანი</b>
+                  {left > 0 && <span className="text-zinc-600"> ({preview.count}-დან {left} მოხსნილია)</span>}
+                </span>
+                {preview.people.length > 1 && (
+                  <span className="text-caption">
+                    <button type="button" className="underline underline-offset-2" onClick={() => tickAll(true)}>ყველას მონიშვნა</button>
+                    {" · "}
+                    <button type="button" className="underline underline-offset-2" onClick={() => tickAll(false)}>ყველას მოხსნა</button>
+                  </span>
+                )}
+              </div>
+              {preview.people.length > 0 && (
+                <ul className="mt-2 max-h-60 space-y-1 overflow-y-auto border-t border-zinc-200 pt-2" aria-label="მიმღებები">
+                  {preview.people.map((p) => (
+                    <li key={p.phone}>
+                      <CheckboxLabel checked={!excluded.has(p.phone)} onChange={() => tick(p.phone)}>
+                        {p.name && <>{p.name} </>}<span className="tabular-nums text-zinc-500">{formatPhone(p.phone.slice(3))}</span>
+                      </CheckboxLabel>
+                    </li>
+                  ))}
+                </ul>
               )}
               {preview.invalid.length > 0 && (
                 <p className="text-caption text-red-700">არასწორი ნომრები (გამოტოვდება): {preview.invalid.join(", ")}</p>

@@ -34,6 +34,7 @@ import {
   Download,
   ChevronUp,
   ChevronDown,
+  TriangleAlert,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,7 +42,8 @@ import { Field, NativeSelect, CheckboxLabel } from "@/components/admin/ui/field"
 import { Pagination } from "@/components/admin/ui/pagination";
 import { cn } from "@/lib/utils";
 import { getPresetFilters, PresetFilters, presetCounts } from "./filter-presets";
-import { orderColumnsEnhanced, DEFAULT_HIDDEN_COLUMNS, NARROW_HIDDEN_COLUMNS, type ColumnMeta } from "./column";
+import { orderColumnsEnhanced, DEFAULT_HIDDEN_COLUMNS, NARROW_HIDDEN_COLUMNS, OrderFlagBadges, type ColumnMeta } from "./column";
+import type { OrderFlag } from "@/lib/order-flags";
 import { exportToCSV, printReport } from "./export-utils";
 import { formatMoney } from "@/lib/money";
 import { packingListHtml } from "@/lib/packing-list";
@@ -67,8 +69,13 @@ type PeriodChoice = "" | RangePreset | typeof CUSTOM;
 /** Only digits, without the country code: "+995 555 12 34 56" and "555123456" are the same number. */
 const phoneDigits = (s: string) => s.replace(/\D/g, "").replace(/^995/, "");
 
-export function OrdersTableComplete({ orders, today, timeZone }: {
+/** The "ყურადღება" view: only orders with a flag. Not a tab, so it works with any tab layout. */
+const ATTENTION = "attention";
+
+export function OrdersTableComplete({ orders, flags = {}, today, timeZone }: {
   orders: Order[];
+  /** Attention flags by order id (orders without any are left out). */
+  flags?: Record<string, OrderFlag[]>;
   /** Today in the shop's time zone, "YYYY-MM-DD". */
   today: string;
   timeZone: string;
@@ -86,7 +93,7 @@ export function OrdersTableComplete({ orders, today, timeZone }: {
   useEffect(() => {
     try {
       const saved = localStorage.getItem("orders-columns");
-      if (saved) setColumnVisibility({ ...DEFAULT_HIDDEN_COLUMNS, ...JSON.parse(saved), type: false });
+      if (saved) setColumnVisibility({ ...DEFAULT_HIDDEN_COLUMNS, ...JSON.parse(saved), type: false, flags: false });
       // No saved choice yet: on a laptop-width screen start with fewer columns.
       else if (window.innerWidth < 1500) setColumnVisibility({ ...DEFAULT_HIDDEN_COLUMNS, ...NARROW_HIDDEN_COLUMNS });
     } catch {}
@@ -130,8 +137,9 @@ export function OrdersTableComplete({ orders, today, timeZone }: {
             ? -failedDeliveryCost(order)
             : 0,
       revenue: order.status === "DELIVERED" ? orderGrossRevenue(order) : 0,
+      flags: flags[order.id] ?? [],
     }));
-  }, [orders, timeZone, days]);
+  }, [orders, flags, timeZone, days]);
 
   const table = useReactTable({
     data: enrichedOrders,
@@ -235,6 +243,13 @@ export function OrdersTableComplete({ orders, today, timeZone }: {
   };
 
   const counts = useMemo(() => presetCounts(enrichedOrders), [enrichedOrders]);
+  const attentionCount = useMemo(() => enrichedOrders.filter((o) => o.flags.length > 0).length, [enrichedOrders]);
+  const showAttention = () => {
+    if (activePreset === ATTENTION) return handlePresetChange(null);
+    setActivePreset(ATTENTION);
+    setColumnFilters([{ id: "flags", value: true }]);
+    setPagination({ pageIndex: 0, pageSize: pagination.pageSize });
+  };
 
   // ── Bulk actions on ticked orders ──
   const selected = useMemo(() => enrichedOrders.filter((o) => rowSelection[o.id]), [enrichedOrders, rowSelection]);
@@ -312,6 +327,14 @@ export function OrdersTableComplete({ orders, today, timeZone }: {
               onChange={(e) => { setCustomDays((d) => ({ ...d, to: e.target.value })); setPagination((p) => ({ ...p, pageIndex: 0 })); }} />
           </>
         )}
+        <Button variant="outline" onClick={showAttention} aria-pressed={activePreset === ATTENTION}
+          title="შეკვეთები, რომლებსაც დღეს ყურადღება სჭირდება: დიდხანს გასაგზავნი, დაგვიანებული ამანათი, კურიერს არ ჩაურიცხავს"
+          className={cn(activePreset === ATTENTION ? "border-amber-300 bg-amber-50 text-amber-900" : attentionCount > 0 && "text-amber-800")}>
+          <TriangleAlert />
+          ყურადღება
+          <span className="font-normal tabular-nums">{attentionCount}</span>
+        </Button>
+
         <NativeSelect className="w-auto" aria-label="პერიოდი" value={periodChoice}
           onChange={(e) => { setPeriodChoice(e.target.value as PeriodChoice); setPagination((p) => ({ ...p, pageIndex: 0 })); }}>
           <option value="">ყველა დრო</option>
@@ -468,6 +491,7 @@ export function OrdersTableComplete({ orders, today, timeZone }: {
                 <Link href={`/admin/orders/${o.id}`} className="min-w-0 truncate font-bold">{o.customerName}</Link>
                 <OrderStageCell order={o} />
               </div>
+              {o.flags.length > 0 && <div className="flex flex-wrap gap-1"><OrderFlagBadges flags={o.flags} /></div>}
               <div className="truncate text-zinc-600">
                 {o.productTitle ?? "—"}{o.quantity > 1 && ` × ${o.quantity}`} · <span className="tabular-nums">{formatMoney(o.expectedPrice)}</span>
               </div>

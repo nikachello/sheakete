@@ -10,7 +10,8 @@ import { STAGE_LABELS } from "@/lib/orders/stages";
 import { STANDING_LABELS } from "@/lib/customers";
 import { getBlocklist } from "@/services/customers/blocklist.service";
 import { findBlocked } from "@/lib/blocklist";
-import { LeadActions } from "@/components/admin/leads/table/columns";
+import { LeadActions, LeadMarkBadges } from "@/components/admin/leads/table/columns";
+import { marksForLeads } from "@/services/orders/order-flags.service";
 import { OrderHistoryButton } from "@/components/admin/orders/OrderHistoryDialog";
 import { OrderEditButton } from "@/components/admin/orders/OrderEditDialog";
 import { Card, CardContent, CardHeaderRow } from "@/components/ui/card";
@@ -40,6 +41,9 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
   // Everyone waiting except the lead on the card.
   const upNext = queue.due.filter((q) => q.lead.id !== current?.id);
   const later = queue.later.filter((q) => q.lead.id !== current?.id);
+  // "3× არ უპასუხა" on the waiting list, same rule as the leads table (waiting time is already shown).
+  const marks = await marksForLeads([...upNext.slice(0, 20), ...later.slice(0, 20)].map((q) => q.lead), now);
+  const missed = (id: string) => marks[id]?.filter((m) => m.kind === "noAnswer");
   const row = "flex min-h-11 items-center justify-between gap-3 border-b border-zinc-100 px-4 py-1.5 last:border-0 hover:bg-zinc-50 focus-visible:bg-zinc-50 focus-visible:outline-none";
 
   return (
@@ -169,7 +173,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
               <li key={lead.id}>
                 <Link href={`/admin/calls?lead=${lead.id}`} className={row} title="ამ ლიდის გახსნა">
                   <span className="min-w-0">
-                    <span className="block truncate">{lead.customerName}</span>
+                    <span className="flex items-center gap-1"><span className="truncate">{lead.customerName}</span><LeadMarkBadges marks={missed(lead.id)} /></span>
                     <span className="block truncate text-caption text-zinc-500">{lead.productTitle ?? "—"}</span>
                   </span>
                   <span className="shrink-0 text-right text-caption text-zinc-500">
@@ -189,7 +193,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
             {later.slice(0, 20).map(({ lead, reason, since }) => (
               <li key={lead.id}>
                 <Link href={`/admin/calls?lead=${lead.id}`} className={row} title="ახლავე დარეკვა">
-                  <span className="truncate">{lead.customerName}</span>
+                  <span className="flex min-w-0 items-center gap-1"><span className="truncate">{lead.customerName}</span><LeadMarkBadges marks={missed(lead.id)} /></span>
                   <span className="shrink-0 text-caption text-zinc-500">{REASON_LABELS[reason]} · {when(since)}</span>
                 </Link>
               </li>
