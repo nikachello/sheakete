@@ -12,6 +12,8 @@ import { TRACKING_PREFERENCE_COOKIE, SESSION_COOKIE, cleanUrl } from "@/lib/meta
 import { captureWebsiteContext, normalizePhone } from "@/lib/meta/payload";
 import { enqueueConversion, scheduleConversions } from "@/lib/meta/outbox";
 import { leadMessage, sendTelegram } from "@/lib/telegram";
+import { orderReceivedSms } from "@/lib/sms";
+import { sendCustomerSms } from "@/services/sms/sms.service";
 import { getCustomer } from "@/services/customers/customer.service";
 import { getBlocklist } from "@/services/customers/blocklist.service";
 import { findBlocked } from "@/lib/blocklist";
@@ -121,6 +123,17 @@ export async function createLead(rawData: unknown) {
           const buyer = { blocked: blocked != null, blockNote: blocked?.note || undefined, delivered: customer?.summary.delivered ?? 0, failed: customer?.summary.failed ?? 0 };
           if (!(await sendTelegram(leadMessage(result.order, buyer, site)))) console.error("Lead saved; Telegram notification failed.");
         } catch { console.error("Lead saved; Telegram notification unavailable."); }
+      });
+      // "Order received" SMS to the customer. Not to blacklisted numbers.
+      after(async () => {
+        if (!process.env.SMSOFFICE_API_KEY) return;
+        try {
+          if (findBlocked(await getBlocklist(), result.order.customerPhone)) return;
+          await sendCustomerSms({
+            orderId: result.order.id, phone: result.order.customerPhone,
+            kind: "ORDER_RECEIVED", text: orderReceivedSms(result.order), actor: "website",
+          });
+        } catch { console.error("Lead saved; SMS unavailable."); }
       });
     }
     scheduleConversions(result.id);
