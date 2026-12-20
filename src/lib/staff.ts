@@ -7,7 +7,7 @@ export type Role = "OWNER" | "MANAGER" | "OPERATOR" | "WAREHOUSE" | "ACCOUNTANT"
 export type StaffRole = Exclude<Role, "OWNER">;
 
 export const SECTIONS = [
-  "today", "calls", "leads", "orders", "customers", "remittances", "stocks", "purchases",
+  "today", "calls", "leads", "orders", "customers", "sms", "remittances", "stocks", "purchases",
   "finances", "expenses", "analytics", "tracking", "settings", "staff",
 ] as const;
 export type Section = (typeof SECTIONS)[number];
