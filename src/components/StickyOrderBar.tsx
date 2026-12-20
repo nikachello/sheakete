@@ -7,11 +7,9 @@ import { RefObject, useEffect, useState } from "react";
  */
 const StickyOrderBar = ({
   formRef,
-  summary,
   onOrder,
 }: {
   formRef: RefObject<HTMLElement | null>;
-  summary: string;
   onOrder: () => void;
 }) => {
   const [formVisible, setFormVisible] = useState(true);
@@ -41,13 +39,12 @@ const StickyOrderBar = ({
         formVisible ? "pointer-events-none translate-y-full" : "translate-y-0"
       }`}
     >
-      <div className="mx-auto flex w-full max-w-3xl items-center gap-3">
-        <p className="min-w-0 flex-1 font-bold text-[#3B2418] leading-tight">{summary}</p>
+      <div className="mx-auto w-full max-w-3xl">
         <button
           type="button"
           tabIndex={formVisible ? -1 : 0}
           onClick={onOrder}
-          className="shrink-0 rounded-full bg-[#8B5E3C] px-6 py-3 font-bold text-white shadow-md transition hover:bg-[#6d4a2e] active:scale-[0.98]"
+          className="w-full rounded-full bg-[#8B5E3C] px-6 py-3.5 font-bold text-white shadow-md transition hover:bg-[#6d4a2e] active:scale-[0.98]"
         >
           შეუკვეთე
         </button>
