@@ -40,7 +40,7 @@ import { Input } from "@/components/ui/input";
 import { Field, NativeSelect, CheckboxLabel } from "@/components/admin/ui/field";
 import { Pagination } from "@/components/admin/ui/pagination";
 import { cn } from "@/lib/utils";
-import { getPresetFilters, PresetFilters, presetCounts } from "./filter-presets";
+import { getPresetFilters, PresetFilters, presetCounts, presetsFor } from "./filter-presets";
 import { orderColumnsEnhanced, DEFAULT_HIDDEN_COLUMNS, NARROW_HIDDEN_COLUMNS, type ColumnMeta } from "./column";
 import { exportToCSV, printReport } from "./export-utils";
 import { formatMoney } from "@/lib/money";
@@ -234,6 +234,7 @@ export function OrdersTableComplete({ orders, today, timeZone }: {
     setShowExportMenu(false);
   };
 
+  const presets = useMemo(() => presetsFor(enrichedOrders), [enrichedOrders]);
   const counts = useMemo(() => presetCounts(enrichedOrders), [enrichedOrders]);
 
   // ── Bulk actions on ticked orders ──
@@ -276,7 +277,7 @@ export function OrdersTableComplete({ orders, today, timeZone }: {
     <div className="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white lg:min-h-0 lg:flex-1">
       {/* Views */}
       <div className="border-b border-zinc-200 px-2 py-1.5">
-        <PresetFilters activePreset={activePreset} onPresetChange={handlePresetChange} counts={counts} />
+        <PresetFilters presets={presets} activePreset={activePreset} onPresetChange={handlePresetChange} counts={counts} />
       </div>
 
       {/* Toolbar */}
