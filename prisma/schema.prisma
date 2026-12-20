@@ -557,3 +557,39 @@ model AuditLog {
 
   @@index([createdAt])
 }
+
+// ─────────────────────────────────────────────
+// SMS to customers (sent through smsoffice.ge; texts and sending in src/lib/sms.ts)
+// ─────────────────────────────────────────────
+
+enum SmsKind {
+  ORDER_RECEIVED // automatic, right after the order form
+  SHIPPED        // automatic, when the order is marked as shipped
+  DELAYED        // by hand, when the courier is late
+  CUSTOM         // by hand, from the SMS page
+}
+
+enum SmsStatus {
+  SENT        // smsoffice accepted it; delivery not known yet
+  FAILED      // smsoffice refused it, or the request did not get through
+  DELIVERED   // the phone received it
+  UNDELIVERED // the operator could not deliver it (phone off, wrong number, expired)
+}
+
+// Every SMS the shop sent or tried to send, newest first in the admin.
+model SmsMessage {
+  id        String    @id @default(uuid())
+  createdAt DateTime  @default(now())
+  orderId   String?   // null for custom texts not tied to one order
+  phone     String    // as dialled: "995555123456"
+  kind      SmsKind
+  text      String
+  status    SmsStatus
+  error     String?   // why it failed, in plain words
+  reference String?   @unique // our id sent to smsoffice; their delivery report comes back with it
+  actor     String    // "website" | "system" | the person's name
+  updatedAt DateTime  @updatedAt
+
+  @@index([createdAt])
+  @@index([orderId])
+}
