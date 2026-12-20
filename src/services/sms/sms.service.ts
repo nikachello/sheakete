@@ -98,3 +98,20 @@ export async function orderSmsLog(orderId: string) {
     return [];
   }
 }
+
+/** One text to many people, from the SMS page. Sends 10 at a time and counts the results. */
+export async function sendBulkSms(
+  recipients: readonly { phone: string; orderId: string | null }[], text: string, actor: string,
+): Promise<{ sent: number; failed: number; error?: string }> {
+  let sent = 0, failed = 0, error: string | undefined;
+  for (let i = 0; i < recipients.length; i += 10) {
+    const results = await Promise.all(recipients.slice(i, i + 10).map((r) => sendCustomerSms({
+      orderId: r.orderId, phone: r.phone, kind: "CUSTOM", text, actor,
+    })));
+    for (const r of results) {
+      if (r.status === "SENT") sent++;
+      else if (r.status === "FAILED") { failed++; error ??= r.error; }
+    }
+  }
+  return { sent, failed, error };
+}

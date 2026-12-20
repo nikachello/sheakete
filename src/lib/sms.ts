@@ -119,3 +119,44 @@ export async function sendSms(phone: string, text: string, reference?: string): 
     return { status: "FAILED", error: "smsoffice-თან კავშირი ვერ დამყარდა" };
   }
 }
+
+// ── Choosing people for a custom SMS ────────────────────────────
+
+/** The most a custom SMS may be: smsoffice's limit is 1000 characters. */
+export const SMS_MAX_LENGTH = 1000;
+
+export interface SmsRecipient {
+  phone: string; // "995555123456"
+  name: string | null;
+  orderId: string | null;
+}
+
+/**
+ * One recipient per phone number, in the order given (newest order first, so
+ * the latest name is used). Numbers that can't get an SMS and blacklisted ones are left out.
+ */
+export function smsRecipients(
+  rows: readonly { id: string | null; customerName: string | null; customerPhone: string }[],
+  isBlocked: (phone: string) => boolean = () => false,
+): SmsRecipient[] {
+  const seen = new Set<string>();
+  const out: SmsRecipient[] = [];
+  for (const row of rows) {
+    const phone = smsPhone(row.customerPhone);
+    if (!phone || seen.has(phone) || isBlocked(phone)) continue;
+    seen.add(phone);
+    out.push({ phone, name: row.customerName, orderId: row.id });
+  }
+  return out;
+}
+
+/** Numbers typed or pasted by hand, one per line or separated by commas. */
+export function parsePhoneList(text: string): { valid: string[]; invalid: string[] } {
+  const valid: string[] = [];
+  const invalid: string[] = [];
+  for (const piece of text.split(/[\n,;]+/).map((p) => p.trim()).filter(Boolean)) {
+    const phone = smsPhone(piece);
+    if (phone) valid.push(phone); else invalid.push(piece);
+  }
+  return { valid, invalid };
+}

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  MessageSquare,
   ShoppingCart,
   Package,
   Users,
@@ -42,6 +43,7 @@ const groups: { title: string; items: Item[] }[] = [
       { label: "ზარები", icon: PhoneCall, href: "/admin/calls" },
       { label: "ლიდები", icon: Users, href: "/admin/leads" },
       { label: "შეკვეთები", icon: ShoppingCart, href: "/admin/orders" },
+      { label: "SMS", icon: MessageSquare, href: "/admin/sms" },
     ],
   },
   {

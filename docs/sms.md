@@ -17,3 +17,14 @@ Texts are built in `src/lib/sms.ts`; every SMS is sent and logged by
 The log table is added by the migration `20261220140000_sms_messages`. Run
 `node node_modules/prisma/build/index.js migrate deploy` once against the
 production database before adding the key.
+
+## What is sent
+
+- **Order received**: automatically, right after the order form (not to blacklisted numbers).
+- **Shipped**: automatically, when an order is marked as shipped, one or many at once. Once per order.
+- **Delayed**: by hand, from a shipped order's page or the orders table bulk bar.
+- **Custom**: by hand, from **Admin → SMS**. Pick customers by order status, product and
+  period, or paste numbers. The page shows how many people it reaches and the SMS count
+  before sending. Blacklisted numbers are always skipped; one send reaches at most 2000 people.
+
+Every SMS, with its result, is listed on the SMS page and on its order's page.

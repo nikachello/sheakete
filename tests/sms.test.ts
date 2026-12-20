@@ -75,3 +75,26 @@ test("sendSms posts the number, sender and text, and reads smsoffice's answer", 
   globalThis.fetch = (() => { throw new Error("must not be called"); }) as typeof fetch;
   assert.equal((await sendSms("032 212 34 56", "x")).status, "FAILED");
 });
+
+test("smsRecipients: one per number, newest name, no blocked or broken numbers", async () => {
+  const { smsRecipients } = await import("../src/lib/sms");
+  const rows = [
+    { id: "2", customerName: "ნინო ბ.", customerPhone: "+995555123456" },
+    { id: "1", customerName: "ნინო", customerPhone: "555 12 34 56" },
+    { id: "3", customerName: "გიორგი", customerPhone: "599000111" },
+    { id: "4", customerName: "ბლოკი", customerPhone: "577000222" },
+    { id: "5", customerName: "სახლი", customerPhone: "032 2 123456" },
+  ];
+  assert.deepEqual(smsRecipients(rows, (p) => p === "995577000222"), [
+    { phone: "995555123456", name: "ნინო ბ.", orderId: "2" },
+    { phone: "995599000111", name: "გიორგი", orderId: "3" },
+  ]);
+});
+
+test("parsePhoneList: lines or commas, and says which ones are wrong", async () => {
+  const { parsePhoneList } = await import("../src/lib/sms");
+  assert.deepEqual(parsePhoneList("555 12 34 56\n+995599000111, 12345\n\n"), {
+    valid: ["995555123456", "995599000111"],
+    invalid: ["12345"],
+  });
+});
