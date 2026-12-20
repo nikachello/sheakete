@@ -42,10 +42,11 @@ import { Field, NativeSelect, CheckboxLabel } from "@/components/admin/ui/field"
 import { Pagination } from "@/components/admin/ui/pagination";
 import { cn } from "@/lib/utils";
 import { getPresetFilters, PresetFilters, presetCounts } from "./filter-presets";
-import { orderColumnsEnhanced, DEFAULT_HIDDEN_COLUMNS, NARROW_HIDDEN_COLUMNS, OrderFlagBadges, type ColumnMeta } from "./column";
-import type { OrderFlag } from "@/lib/order-flags";
+import { orderColumnsEnhanced, DEFAULT_HIDDEN_COLUMNS, NARROW_HIDDEN_COLUMNS, type ColumnMeta } from "./column";
 import { exportToCSV, printReport } from "./export-utils";
 import { formatMoney } from "@/lib/money";
+import { OrderFlagBadges } from "./column";
+import type { OrderFlag } from "@/lib/order-flags";
 import { packingListHtml } from "@/lib/packing-list";
 import { formatDate, formatDateTime } from "@/lib/format-date";
 import { formatPhone } from "@/lib/phone";
