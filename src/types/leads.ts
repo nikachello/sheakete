@@ -1,4 +1,5 @@
 import { OrderStatus, PaymentStatus } from "@prisma-client";
+import type { LeadMark } from "@/lib/order-flags";
 
 export interface Lead {
   id: string;
@@ -22,6 +23,8 @@ export interface Lead {
   previousStatus?: OrderStatus | null;
   /** The number is on the blacklist. */
   blocked?: boolean;
+  /** Needs attention: waiting long for a first call, or missed several calls. */
+  marks?: LeadMark[];
 }
 
 export type { CreateLeadInput } from "@/validations/lead.validation";

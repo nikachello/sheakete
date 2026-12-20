@@ -20,7 +20,7 @@ import { getLeadOutcomes } from "@/services/leads/lead-outcomes.service";
 const LIST_LIMIT = 100;
 
 /** Latest time each order entered `status`, from the order history. */
-async function enteredAt(orderIds: string[], status: OrderStatus): Promise<Map<string, Date>> {
+export async function enteredAt(orderIds: string[], status: OrderStatus): Promise<Map<string, Date>> {
   if (!orderIds.length) return new Map();
   const events = await prisma.orderEvent.findMany({
     where: { orderId: { in: orderIds }, kind: "STAGE_CHANGED", toStatus: status },
@@ -32,7 +32,7 @@ async function enteredAt(orderIds: string[], status: OrderStatus): Promise<Map<s
 }
 
 /** How many unanswered calls each lead has had (one history entry per try). */
-async function noAnswerTries(orderIds: string[]): Promise<Map<string, number>> {
+export async function noAnswerTries(orderIds: string[]): Promise<Map<string, number>> {
   if (!orderIds.length) return new Map();
   const rows = await prisma.orderEvent.groupBy({
     by: ["orderId"],

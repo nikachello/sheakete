@@ -8,6 +8,7 @@ import { LeadOutcomesCard } from "@/components/admin/leads/LeadOutcomesCard";
 import { PeriodPicker } from "@/components/admin/finances/PeriodPicker";
 import { getLeadOutcomes } from "@/services/leads/lead-outcomes.service";
 import { getSettings } from "@/services/settings/settings.service";
+import { marksForLeads } from "@/services/orders/order-flags.service";
 import { PRESET_LABELS, rangeWindow, resolvePeriod } from "@/lib/periods";
 import { dayInZone } from "@/lib/ad-spend";
 import { formatDate } from "@/lib/format-date";
@@ -43,13 +44,19 @@ export default async function LeadsPage({ searchParams }: {
     getLeadOutcomes({ start: win.compareStart, end: win.compareEnd }, now),
     getBlocklist(),
   ]);
+  // Leads that need attention: no first call for too long, or several missed calls.
+  const marks = await marksForLeads(leads, now);
   const span = (from: Date, to: Date) =>
     day(from) === day(lastDay(to)) ? formatDate(from) : `${formatDate(from)} – ${formatDate(lastDay(to))}`;
 
   return (
     <Page title="ლიდები" wide>
       <LeadsStatsCards cards={leadsStatsToCards(stats, last30)} />
-      <LeadsTable leads={blocklist.length ? leads.map((l) => ({ ...l, blocked: findBlocked(blocklist, l.customerPhone) != null })) : leads} />
+      <LeadsTable leads={leads.map((l) => ({
+        ...l,
+        marks: marks[l.id],
+        blocked: blocklist.length ? findBlocked(blocklist, l.customerPhone) != null : undefined,
+      }))} />
       <LeadOutcomesCard
         outcomes={outcomes}
         previous={before.total > 0 ? before : null}

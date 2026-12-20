@@ -29,9 +29,22 @@ import { formatDate, formatDateTime } from "@/lib/format-date";
 import { formatPhone } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 import { callbackPresets } from "@/lib/call-queue";
+import type { LeadMark } from "@/lib/order-flags";
 
 const formatWhen = (d: Date) =>
   formatDateTime(d, { year: false });
+
+/** "2 სთ ელოდება" / "3× არ უპასუხა": the hover text says why. */
+export function LeadMarkBadges({ marks }: { marks?: readonly LeadMark[] }) {
+  if (!marks?.length) return null;
+  return (
+    <>
+      {marks.map((m) => (
+        <Badge key={m.kind} tone={m.kind === "waiting" ? "critical" : "warning"} title={m.title} className="font-semibold">{m.label}</Badge>
+      ))}
+    </>
+  );
+}
 
 export const StatusBadge = ({ lead }: { lead: Lead }) => {
   const due = lead.status === "CALLBACK" && lead.followUpAt ? new Date(lead.followUpAt) : null;
@@ -40,6 +53,7 @@ export const StatusBadge = ({ lead }: { lead: Lead }) => {
   return (
     <div className="flex items-center gap-1.5">
       <Badge tone={STAGE_TONES[lead.status]}>{STAGE_LABELS[lead.status]}</Badge>
+      <LeadMarkBadges marks={lead.marks} />
       {due && (
         <span className={`text-caption ${overdue ? "text-red-700" : "text-zinc-500"}`}>
           {overdue ? "დროა დარეკვის · " : ""}

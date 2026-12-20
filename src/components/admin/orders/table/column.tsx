@@ -12,11 +12,32 @@ import { orderCode } from "@/lib/order-code";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-labels";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { formatDate, formatDateTime } from "@/lib/format-date";
+import type { OrderFlag, OrderFlagKind } from "@/lib/order-flags";
 
 export type EnrichedOrder = Order & {
   profit: number;
   revenue: number;
+  /** What needs attention on this order (empty = nothing). */
+  flags: OrderFlag[];
 };
+
+const FLAG_TONES: Record<OrderFlagKind, BadgeTone> = {
+  toShip: "warning",
+  late: "critical",
+  unpaid: "attention",
+};
+
+/** Small coloured labels for what needs attention; the hover text says why. */
+export function OrderFlagBadges({ flags }: { flags: readonly OrderFlag[] }) {
+  if (flags.length === 0) return null;
+  return (
+    <>
+      {flags.map((f) => (
+        <Badge key={f.kind} tone={FLAG_TONES[f.kind]} title={f.title} className="font-semibold">{f.label}</Badge>
+      ))}
+    </>
+  );
+}
 
 /** Per-column display hints read by the table. */
 export type ColumnMeta = {
@@ -133,8 +154,20 @@ export const orderColumnsEnhanced = [
   }),
   columnHelper.accessor("status", {
     header: "სტატუსი",
-    cell: ({ row }) => <OrderStageCell order={row.original} />,
+    cell: ({ row }) => (
+      <span className="inline-flex items-center gap-1">
+        <OrderStageCell order={row.original} />
+        <OrderFlagBadges flags={row.original.flags} />
+      </span>
+    ),
     enableColumnFilter: true,
+  }),
+  // Kept for the "ყურადღება" view; never shown (the flags sit next to the status).
+  columnHelper.accessor((o) => o.flags.length, {
+    id: "flags",
+    header: "ყურადღება",
+    filterFn: (row, _id, wanted) => !wanted || row.original.flags.length > 0,
+    enableHiding: false,
   }),
   columnHelper.accessor("paymentStatus", {
     header: "გადახდა",
@@ -273,4 +306,5 @@ export const DEFAULT_HIDDEN_COLUMNS: Record<string, boolean> = {
   returnedAt: false,
   id: false,
   remittanceId: false,
+  flags: false,
 };
