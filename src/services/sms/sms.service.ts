@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { SmsKind } from "@prisma-client";
 import { prisma } from "@/lib/prisma";
-import { sendSms, shippedSms, smsPhone, type SmsResult } from "@/lib/sms";
+import { delayedSms, sendSms, shippedSms, smsPhone, type SmsResult } from "@/lib/sms";
 
 export interface CustomerSms {
   orderId?: string | null;
@@ -65,5 +65,36 @@ export async function sendShippedSms(orderIds: string[], actor: string): Promise
     }
   } catch (error) {
     console.error("Orders shipped; shipped SMS unavailable:", error);
+  }
+}
+
+/**
+ * The "delayed" apology, sent by hand to shipped orders. Waits for every SMS,
+ * so the admin can say how many went out. Orders that are no longer shipped are skipped.
+ */
+export async function sendDelayedSms(orderIds: string[], actor: string): Promise<{ sent: number; failed: number; error?: string }> {
+  const orders = await prisma.order.findMany({
+    where: { id: { in: orderIds }, status: "SHIPPED" },
+    select: { id: true, customerPhone: true },
+  });
+  let sent = 0, failed = 0, error: string | undefined;
+  for (let i = 0; i < orders.length; i += 5) {
+    const results = await Promise.all(orders.slice(i, i + 5).map((order) => sendCustomerSms({
+      orderId: order.id, phone: order.customerPhone, kind: "DELAYED", text: delayedSms(), actor,
+    })));
+    for (const r of results) {
+      if (r.status === "SENT") sent++;
+      else if (r.status === "FAILED") { failed++; error ??= r.error; }
+    }
+  }
+  return { sent, failed, error };
+}
+
+/** The SMS log of one order, newest first. Empty if the log table is not created yet. */
+export async function orderSmsLog(orderId: string) {
+  try {
+    return await prisma.smsMessage.findMany({ where: { orderId }, orderBy: { createdAt: "desc" } });
+  } catch {
+    return [];
   }
 }

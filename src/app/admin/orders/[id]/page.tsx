@@ -23,6 +23,8 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { getBlocklist } from "@/services/customers/blocklist.service";
 import { findBlocked } from "@/lib/blocklist";
+import { orderSmsLog } from "@/services/sms/sms.service";
+import { OrderSmsCard } from "@/components/admin/sms/OrderSmsCard";
 
 export const metadata = { title: "შეკვეთა" };
 export const dynamic = "force-dynamic";
@@ -56,6 +58,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   }));
   const place = [order.city, order.address].filter(Boolean).join(", ");
   const blocked = findBlocked(await getBlocklist(), order.customerPhone);
+  const smsLog = await orderSmsLog(order.id);
 
   return (
     <Page
@@ -140,6 +143,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               )}
             </CardContent>
           </Card>
+
+          <OrderSmsCard orderId={order.id} shipped={order.status === "SHIPPED"} messages={smsLog} />
 
           {customer && customer.orders.length > 1 && (
             <Card>

@@ -52,6 +52,7 @@ import { OrderStageCell } from "./OrderStageCell";
 import { OrderEditButton } from "../OrderEditDialog";
 import { OrderHistoryButton } from "../OrderHistoryDialog";
 import { shipOrders } from "@/actions/admin/orders-actions";
+import { DelayedSmsButton } from "@/components/admin/sms/DelayedSmsButton";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { PAYMENT_LABELS } from "@/lib/orders/payment-labels";
@@ -238,6 +239,7 @@ export function OrdersTableComplete({ orders, today, timeZone }: {
   // ── Bulk actions on ticked orders ──
   const selected = useMemo(() => enrichedOrders.filter((o) => rowSelection[o.id]), [enrichedOrders, rowSelection]);
   const toShip = selected.filter((o) => o.status === "CONFIRMED");
+  const onTheWay = selected.filter((o) => o.status === "SHIPPED");
 
   const printPackingList = () => {
     const w = window.open("", "_blank");
@@ -435,6 +437,10 @@ export function OrdersTableComplete({ orders, today, timeZone }: {
             გაგზავნილად მონიშვნა{toShip.length > 0 && toShip.length !== selected.length ? ` (${toShip.length})` : ""}
           </Button>
           <Button size="sm" variant="outline" onClick={printPackingList}>შეფუთვის სიის ბეჭდვა</Button>
+          {onTheWay.length > 0 && (
+            <DelayedSmsButton orderIds={onTheWay.map((o) => o.id)}
+              label={`დაგვიანების SMS${onTheWay.length !== selected.length ? ` (${onTheWay.length})` : ""}`} />
+          )}
           <Button size="sm" variant="ghost" onClick={() => setRowSelection({})}>მონიშვნის მოხსნა</Button>
           {toShip.length !== selected.length && toShip.length > 0 && (
             <span className="text-caption text-zinc-500">გაგზავნილად მხოლოდ დადასტურებული {toShip.length} გადავა.</span>
