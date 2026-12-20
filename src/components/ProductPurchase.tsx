@@ -267,7 +267,7 @@ const ProductPurchase = ({
           </p>
         </div>
       </div>
-      <StickyOrderBar formRef={formSection} summary={`${quantity} ${unit} - ${total} ლარი`} onOrder={goToForm} />
+      <StickyOrderBar formRef={formSection} onOrder={goToForm} />
     </div>
   );
 };
